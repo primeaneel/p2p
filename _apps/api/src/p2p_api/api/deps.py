@@ -6,14 +6,14 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Header, Request
+from p2p_domain.exceptions import UnauthorizedError
+from p2p_domain.security import verify_hmac_signature
+from p2p_observability.logging import bind_log_context
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from p2p_api.core.config import Settings, get_settings
-from p2p_api.core.exceptions import UnauthorizedError
-from p2p_api.core.logging import bind_log_context
-from p2p_api.core.security import verify_hmac_signature
 from p2p_api.db.models import Merchant
 from p2p_api.db.redis import get_redis_client
 from p2p_api.db.session import get_db_session

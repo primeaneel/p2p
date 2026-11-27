@@ -5,15 +5,15 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from p2p_api.core.logging import (
+from p2p_observability.logging import (
     get_current_trace_id,
     merchant_id_var,
     order_id_var,
     sanitize_payload,
     trader_id_var,
 )
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from p2p_api.db.models import AuditLog
 
 

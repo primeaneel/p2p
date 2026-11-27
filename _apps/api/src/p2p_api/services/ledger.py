@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID, uuid4
 
+from p2p_domain.exceptions import InsufficientBalanceError
+from p2p_domain.finance import ZERO_USDT, quantize_usdt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from p2p_api.core.exceptions import InsufficientBalanceError
 from p2p_api.db.models import (
     Account,
     AccountType,
@@ -18,7 +19,6 @@ from p2p_api.db.models import (
     LedgerReferenceType,
     OwnerType,
 )
-from p2p_api.domain.finance import ZERO_USDT, quantize_usdt
 
 
 @dataclass(frozen=True, slots=True)

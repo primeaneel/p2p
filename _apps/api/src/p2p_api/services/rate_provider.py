@@ -6,10 +6,10 @@ import logging
 from decimal import Decimal, InvalidOperation
 
 import httpx
+from p2p_domain.finance import quantize_usdt
 from redis.asyncio import Redis
 
 from p2p_api.core.config import Settings
-from p2p_api.domain.finance import quantize_usdt
 
 logger = logging.getLogger(__name__)
 

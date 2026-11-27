@@ -8,6 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY pyproject.toml uv.lock .python-version ./
+COPY _packages ./_packages
 COPY _apps/api/pyproject.toml ./_apps/api/pyproject.toml
 
 RUN uv sync --frozen --package api --no-dev --no-install-workspace

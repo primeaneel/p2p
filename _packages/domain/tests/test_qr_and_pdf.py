@@ -6,13 +6,13 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from p2p_api.core.exceptions import (
+from p2p_domain.exceptions import (
     QrAmountMismatchError,
     QrInvalidFormatError,
     QrTtlTooLowError,
 )
-from p2p_api.domain.pdf_receipt import verify_pdf_receipt
-from p2p_api.domain.qr import parse_and_validate_qr
+from p2p_domain.pdf_receipt import verify_pdf_receipt
+from p2p_domain.qr import parse_and_validate_qr
 
 
 def _build_minimal_pdf(*, producer: str, creator: str, text_line: str) -> bytes:

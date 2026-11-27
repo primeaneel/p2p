@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Response, status
+from p2p_domain.exceptions import InvalidPayloadError
 from pydantic import ValidationError
 
 from p2p_api.api.deps import AuthMerchantDep, DbSessionDep, RedisDep, SettingsDep
@@ -15,7 +16,6 @@ from p2p_api.api.schemas import (
     OpenDisputeResponse,
     OrderStatusResponse,
 )
-from p2p_api.core.exceptions import InvalidPayloadError
 from p2p_api.services.orders import (
     create_order,
     get_merchant_order,

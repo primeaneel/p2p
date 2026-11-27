@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import logging
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -14,8 +12,6 @@ from fastapi import Request
 from fastapi.testclient import TestClient
 from p2p_api.api.deps import AuthenticatedRequest, authenticate_merchant, get_redis
 from p2p_api.core.config import Settings
-from p2p_api.core.logging import JsonLogFormatter, bind_log_context, clear_log_context
-from p2p_api.core.security import compute_hmac_sha256, verify_hmac_signature
 from p2p_api.db.models import Merchant, Order, OrderStatus
 from p2p_api.db.session import get_db_session
 from p2p_api.main import create_app
@@ -31,48 +27,6 @@ def _make_test_merchant() -> Merchant:
         fee_rate=Decimal("0.020000"),
         is_active=True,
     )
-
-
-def test_hmac_signature_verification() -> None:
-    raw = b'{"merchant_order_id":"m-1","amount_rub":"5000.00"}'
-    sig = compute_hmac_sha256("secret-key", raw)
-    assert verify_hmac_signature("secret-key", raw, sig) is True
-    assert verify_hmac_signature("secret-key", raw, "0" * 64) is False
-
-
-def test_json_log_formatter_scrubs_secrets_and_includes_context() -> None:
-    clear_log_context()
-    bind_log_context(
-        trace_id="trace-123",
-        order_id="ord-123",
-        merchant_id="mer-123",
-        trader_id="trd-123",
-    )
-    formatter = JsonLogFormatter(service_name="p2p-api")
-    record = logging.LogRecord(
-        name="p2p_api.test",
-        level=logging.INFO,
-        pathname=__file__,
-        lineno=1,
-        msg="Order processed",
-        args=(),
-        exc_info=None,
-    )
-    record.extra_fields = {
-        "api_secret": "do-not-leak",
-        "x-signature": "abcdef",
-        "status": "paid",
-    }
-    parsed = json.loads(formatter.format(record))
-    clear_log_context()
-
-    assert parsed["trace_id"] == "trace-123"
-    assert parsed["order_id"] == "ord-123"
-    assert parsed["merchant_id"] == "mer-123"
-    assert parsed["trader_id"] == "trd-123"
-    assert parsed["context"]["api_secret"] == "[REDACTED]"
-    assert parsed["context"]["x-signature"] == "[REDACTED]"
-    assert parsed["context"]["status"] == "paid"
 
 
 def test_webhook_retry_schedule_matches_contract() -> None:

@@ -6,13 +6,13 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
+from p2p_domain.state_machine import assert_transition_allowed
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from p2p_api.core.config import get_settings
 from p2p_api.db.models import Dispute, Order, OrderStatus, OwnerType
 from p2p_api.db.session import get_session_factory
-from p2p_api.domain.state_machine import assert_transition_allowed
 from p2p_api.services.audit import record_audit_log
 from p2p_api.services.orders import reroute_or_expire_processing_order
 from p2p_api.tasks.celery_app import celery_app

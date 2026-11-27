@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import Any
 
 from opentelemetry import metrics, trace
 from opentelemetry._logs import set_logger_provider
@@ -23,26 +23,26 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-from p2p_api.core.config import Settings
-
-if TYPE_CHECKING:
-    from fastapi import FastAPI
-    from sqlalchemy.ext.asyncio import AsyncEngine
-
 _otel_initialized = False
 
 
-def configure_telemetry(settings: Settings, service_name: str | None = None) -> None:
+def configure_telemetry(
+    *,
+    service_name: str,
+    environment: str,
+    otlp_endpoint: str,
+    log_level: str = "INFO",
+    otel_enabled: bool = True,
+) -> None:
     """Initialize global OpenTelemetry providers and auto-instrumentation."""
     global _otel_initialized
-    if _otel_initialized or not settings.otel_enabled:
+    if _otel_initialized or not otel_enabled:
         return
 
-    resolved_service = service_name or settings.otel_service_name
     resource = Resource.create(
         {
-            "service.name": resolved_service,
-            "deployment.environment": settings.environment,
+            "service.name": service_name,
+            "deployment.environment": environment,
         }
     )
 
@@ -50,7 +50,7 @@ def configure_telemetry(settings: Settings, service_name: str | None = None) -> 
     tracer_provider.add_span_processor(
         BatchSpanProcessor(
             OTLPSpanExporter(
-                endpoint=settings.otel_exporter_otlp_endpoint,
+                endpoint=otlp_endpoint,
                 insecure=True,
             )
         )
@@ -59,7 +59,7 @@ def configure_telemetry(settings: Settings, service_name: str | None = None) -> 
 
     metric_reader = PeriodicExportingMetricReader(
         OTLPMetricExporter(
-            endpoint=settings.otel_exporter_otlp_endpoint,
+            endpoint=otlp_endpoint,
             insecure=True,
         ),
         export_interval_millis=15_000,
@@ -71,7 +71,7 @@ def configure_telemetry(settings: Settings, service_name: str | None = None) -> 
     logger_provider.add_log_record_processor(
         BatchLogRecordProcessor(
             OTLPLogExporter(
-                endpoint=settings.otel_exporter_otlp_endpoint,
+                endpoint=otlp_endpoint,
                 insecure=True,
             )
         )
@@ -79,7 +79,7 @@ def configure_telemetry(settings: Settings, service_name: str | None = None) -> 
     set_logger_provider(logger_provider)
 
     otel_log_handler = LoggingHandler(
-        level=getattr(logging, settings.log_level.upper(), logging.INFO),
+        level=getattr(logging, log_level.upper(), logging.INFO),
         logger_provider=logger_provider,
     )
     logging.getLogger().addHandler(otel_log_handler)
@@ -89,7 +89,7 @@ def configure_telemetry(settings: Settings, service_name: str | None = None) -> 
     _otel_initialized = True
 
 
-def instrument_fastapi_and_db(app: FastAPI, engine: AsyncEngine) -> None:
+def instrument_fastapi_and_db(app: Any, engine: Any) -> None:
     """Attach OpenTelemetry instrumentation to FastAPI and SQLAlchemy async engine."""
     FastAPIInstrumentor.instrument_app(app)
     SQLAlchemyInstrumentor().instrument(engine=engine.sync_engine)

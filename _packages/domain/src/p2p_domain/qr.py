@@ -9,12 +9,12 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from p2p_api.core.exceptions import (
+from p2p_domain.exceptions import (
     QrAmountMismatchError,
     QrInvalidFormatError,
     QrTtlTooLowError,
 )
-from p2p_api.domain.finance import quantize_rub
+from p2p_domain.finance import quantize_rub
 
 _GOST_HEADER_RE = re.compile(r"^ST0001[12]\|", re.IGNORECASE)
 

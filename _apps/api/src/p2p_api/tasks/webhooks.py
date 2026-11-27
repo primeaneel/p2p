@@ -9,10 +9,10 @@ from typing import Any
 from uuid import uuid4
 
 import httpx
+from p2p_domain.security import compute_hmac_sha256
+from p2p_observability.logging import bind_log_context, clear_log_context
 
 from p2p_api.core.config import get_settings
-from p2p_api.core.logging import bind_log_context, clear_log_context
-from p2p_api.core.security import compute_hmac_sha256
 from p2p_api.tasks.celery_app import celery_app
 
 logger = logging.getLogger(__name__)

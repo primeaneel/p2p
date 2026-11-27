@@ -20,17 +20,20 @@ Backend-сервис платформы P2P-процессинга по QR-ко�
 ## Структура каталогов
 
 ```text
+_packages/
+├── domain/src/p2p_domain/            # Чистая финансовая математика, enums, state machine, QR/PDF, HMAC
+└── observability/src/p2p_observability/ # Structured JSON logging и OpenTelemetry (OTLP)
+
 _apps/api/
 ├── alembic/                 # Миграции Alembic
 ├── src/p2p_api/
 │   ├── api/                 # Роутеры FastAPI (health, Merchant API v1)
-│   ├── core/                # Конфигурация, security (HMAC-SHA256), telemetry, JSON logging
-│   ├── db/                  # Async engine, session, модели SQLAlchemy
-│   ├── domain/              # Финансовая математика (Decimal), State Machine, QR/PDF валидаторы
-│   ├── services/            # Бизнес-сервисы (Ledger, Orders, Disputes, Maintenance)
+│   ├── core/                # Конфигурация приложения (pydantic-settings)
+│   ├── db/                  # Async engine, session, модели SQLAlchemy, Redis
+│   ├── services/            # Бизнес-сервисы (Ledger, Orders, S3 Storage, Rate Provider, Audit)
 │   ├── tasks/               # Celery app и задачи (webhooks, TTL/hold таймеры)
 │   └── main.py              # FastAPI entrypoint
-└── tests/                   # Unit и интеграционные тесты
+└── tests/                   # Интеграционные/API и S3 тесты
 ```
 
 ## Локальный запуск

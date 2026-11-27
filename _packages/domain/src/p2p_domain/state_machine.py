@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from p2p_api.core.exceptions import InvalidOrderStateError
-from p2p_api.db.models import OrderStatus
+from p2p_domain.enums import OrderStatus
+from p2p_domain.exceptions import InvalidOrderStateError
 
 ALLOWED_TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
     OrderStatus.CREATED: frozenset({OrderStatus.PROCESSING, OrderStatus.EXPIRED}),

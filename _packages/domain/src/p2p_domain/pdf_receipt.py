@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 
 from pypdf import PdfReader
 
-from p2p_api.domain.finance import quantize_rub
+from p2p_domain.finance import quantize_rub
 
 BLACKLISTED_EDITORS = (
     "photoshop",

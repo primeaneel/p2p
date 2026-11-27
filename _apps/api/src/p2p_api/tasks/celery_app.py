@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from celery import Celery
 from celery.signals import worker_process_init
+from p2p_observability.logging import configure_logging
+from p2p_observability.telemetry import configure_telemetry, instrument_celery
 
 from p2p_api.core.config import get_settings
-from p2p_api.core.logging import configure_logging
-from p2p_api.core.telemetry import configure_telemetry, instrument_celery
 
 settings = get_settings()
 
@@ -43,5 +43,11 @@ def _init_worker_observability(**_kwargs: object) -> None:
         level=worker_settings.log_level,
         service_name="p2p-celery-worker",
     )
-    configure_telemetry(worker_settings, service_name="p2p-celery-worker")
+    configure_telemetry(
+        service_name="p2p-celery-worker",
+        environment=worker_settings.environment,
+        otlp_endpoint=worker_settings.otel_exporter_otlp_endpoint,
+        log_level=worker_settings.log_level,
+        otel_enabled=worker_settings.otel_enabled,
+    )
     instrument_celery()

@@ -6,19 +6,29 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from redis.asyncio import Redis
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from p2p_api.core.config import Settings
-from p2p_api.core.exceptions import (
+from p2p_domain.exceptions import (
     IdempotencyConflictError,
     InvalidOrderStateError,
     MaintenanceModeError,
     OrderNotFoundError,
     QrDuplicateError,
 )
-from p2p_api.core.logging import bind_log_context
+from p2p_domain.finance import (
+    ZERO_USDT,
+    calculate_order_amounts,
+    quantize_rub,
+    quantize_usdt,
+    recalculate_expired_paid,
+)
+from p2p_domain.pdf_receipt import verify_pdf_receipt
+from p2p_domain.qr import parse_and_validate_qr
+from p2p_domain.state_machine import assert_transition_allowed
+from p2p_observability.logging import bind_log_context
+from redis.asyncio import Redis
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from p2p_api.core.config import Settings
 from p2p_api.db.models import (
     AccountType,
     Dispute,
@@ -34,16 +44,6 @@ from p2p_api.db.models import (
     Trader,
 )
 from p2p_api.db.redis import is_maintenance_mode, redis_distributed_lock
-from p2p_api.domain.finance import (
-    ZERO_USDT,
-    calculate_order_amounts,
-    quantize_rub,
-    quantize_usdt,
-    recalculate_expired_paid,
-)
-from p2p_api.domain.pdf_receipt import verify_pdf_receipt
-from p2p_api.domain.qr import parse_and_validate_qr
-from p2p_api.domain.state_machine import assert_transition_allowed
 from p2p_api.services.audit import record_audit_log
 from p2p_api.services.ledger import (
     LedgerLine,

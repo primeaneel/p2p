@@ -5,13 +5,11 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-from p2p_api.core.exceptions import InvalidOrderStateError
-from p2p_api.db.models import OrderStatus
-from p2p_api.domain.finance import (
-    calculate_order_amounts,
-    recalculate_expired_paid,
-)
-from p2p_api.domain.state_machine import assert_transition_allowed
+from p2p_domain.enums import OrderStatus
+from p2p_domain.exceptions import InvalidOrderStateError
+from p2p_domain.finance import calculate_order_amounts, recalculate_expired_paid
+from p2p_domain.security import compute_hmac_sha256, verify_hmac_signature
+from p2p_domain.state_machine import assert_transition_allowed
 
 
 def test_calculate_order_amounts_preserves_exact_usdt_sum() -> None:
@@ -100,3 +98,10 @@ def test_forbidden_state_transitions_raise(
 ) -> None:
     with pytest.raises(InvalidOrderStateError):
         assert_transition_allowed(current, target)
+
+
+def test_hmac_signature_verification() -> None:
+    raw = b'{"merchant_order_id":"m-1","amount_rub":"5000.00"}'
+    sig = compute_hmac_sha256("secret-key", raw)
+    assert verify_hmac_signature("secret-key", raw, sig) is True
+    assert verify_hmac_signature("secret-key", raw, "0" * 64) is False

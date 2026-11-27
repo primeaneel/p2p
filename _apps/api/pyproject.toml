@@ -14,20 +14,17 @@ dependencies = [
   "celery>=5.4.0",
   "fastapi[standard]>=0.165.0",
   "httpx>=0.28.0",
-  "opentelemetry-api>=1.30.0",
-  "opentelemetry-exporter-otlp-proto-grpc>=1.30.0",
-  "opentelemetry-instrumentation-celery>=0.51b0",
-  "opentelemetry-instrumentation-fastapi>=0.51b0",
-  "opentelemetry-instrumentation-httpx>=0.51b0",
-  "opentelemetry-instrumentation-redis>=0.51b0",
-  "opentelemetry-instrumentation-sqlalchemy>=0.51b0",
-  "opentelemetry-sdk>=1.30.0",
+  "p2p-domain",
+  "p2p-observability",
   "pydantic>=2.10.0",
   "pydantic-settings>=2.7.0",
-  "pypdf>=5.1.0",
   "redis>=5.2.0",
   "sqlalchemy[asyncio]>=2.0.36,<2.1.0",
 ]
+
+[tool.uv.sources]
+p2p-domain = { workspace = true }
+p2p-observability = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/p2p_api"]

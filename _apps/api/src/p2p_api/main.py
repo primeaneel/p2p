@@ -9,19 +9,19 @@ from uuid import uuid4
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-
-from p2p_api.api.health import router as health_router
-from p2p_api.api.schemas import ErrorDetail, ErrorEnvelope
-from p2p_api.api.v1.orders import router as merchant_orders_router
-from p2p_api.core.config import Settings, get_settings
-from p2p_api.core.exceptions import ApiError
-from p2p_api.core.logging import (
+from p2p_domain.exceptions import ApiError
+from p2p_observability.logging import (
     bind_log_context,
     clear_log_context,
     configure_logging,
     get_current_trace_id,
 )
-from p2p_api.core.telemetry import configure_telemetry, instrument_fastapi_and_db
+from p2p_observability.telemetry import configure_telemetry, instrument_fastapi_and_db
+
+from p2p_api.api.health import router as health_router
+from p2p_api.api.schemas import ErrorDetail, ErrorEnvelope
+from p2p_api.api.v1.orders import router as merchant_orders_router
+from p2p_api.core.config import Settings, get_settings
 from p2p_api.db.redis import get_redis_client
 from p2p_api.db.session import get_engine
 
@@ -31,7 +31,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Manage startup telemetry and graceful shutdown of DB engine and Redis pool."""
     cfg: Settings = app.state.settings
     if cfg.otel_enabled:
-        configure_telemetry(cfg)
+        configure_telemetry(
+            service_name=cfg.otel_service_name,
+            environment=cfg.environment,
+            otlp_endpoint=cfg.otel_exporter_otlp_endpoint,
+            log_level=cfg.log_level,
+            otel_enabled=cfg.otel_enabled,
+        )
         instrument_fastapi_and_db(app, get_engine())
     yield
     await get_redis_client().aclose()
