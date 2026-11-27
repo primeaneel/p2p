@@ -1,0 +1,181 @@
+"""Periodic Celery beat tasks enforcing order TTL, receipt buffer, and on_hold SLAs."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from p2p_api.core.config import get_settings
+from p2p_api.db.models import Dispute, Order, OrderStatus, OwnerType
+from p2p_api.db.session import get_session_factory
+from p2p_api.domain.state_machine import assert_transition_allowed
+from p2p_api.services.audit import record_audit_log
+from p2p_api.services.orders import reroute_or_expire_processing_order
+from p2p_api.tasks.celery_app import celery_app
+
+logger = logging.getLogger(__name__)
+
+
+async def _expire_unclaimed_created_orders(
+    session: AsyncSession, *, now: datetime
+) -> int:
+    stmt = (
+        select(Order)
+        .where(
+            Order.status == OrderStatus.CREATED.value,
+            Order.expires_at <= now,
+        )
+        .with_for_update(skip_locked=True)
+        .limit(100)
+    )
+    orders = list((await session.execute(stmt)).scalars().all())
+    for order in orders:
+        assert_transition_allowed(OrderStatus.CREATED, OrderStatus.EXPIRED)
+        order.status = OrderStatus.EXPIRED.value
+        await record_audit_log(
+            session,
+            actor_type=OwnerType.SYSTEM.value,
+            actor_id=None,
+            action="order.expired",
+            order_id=order.id,
+            merchant_id=order.merchant_id,
+            payload={"reason": "ttl_expired_unclaimed"},
+        )
+    if orders:
+        await session.commit()
+    return len(orders)
+
+
+async def _handle_expired_processing_orders(
+    session: AsyncSession, *, now: datetime
+) -> int:
+    settings = get_settings()
+    stmt = (
+        select(Order.id)
+        .where(
+            Order.status == OrderStatus.PROCESSING.value,
+            Order.expires_at <= now,
+        )
+        .limit(100)
+    )
+    order_ids = list((await session.execute(stmt)).scalars().all())
+    processed = 0
+    for order_id in order_ids:
+        await reroute_or_expire_processing_order(
+            session,
+            settings=settings,
+            order_id=order_id,
+            actor_type=OwnerType.SYSTEM.value,
+            now=now,
+        )
+        processed += 1
+    return processed
+
+
+async def _handle_awaiting_receipt_timeouts(
+    session: AsyncSession, *, now: datetime
+) -> int:
+    settings = get_settings()
+    stmt = (
+        select(Order)
+        .where(
+            Order.status == OrderStatus.AWAITING_RECEIPT.value,
+            Order.receipt_buffer_until.is_not(None),
+            Order.receipt_buffer_until <= now,
+        )
+        .with_for_update(skip_locked=True)
+        .limit(100)
+    )
+    orders = list((await session.execute(stmt)).scalars().all())
+    for order in orders:
+        assert_transition_allowed(OrderStatus.AWAITING_RECEIPT, OrderStatus.ON_HOLD)
+        order.status = OrderStatus.ON_HOLD.value
+        order.on_hold_until = now + timedelta(seconds=settings.on_hold_timeout_seconds)
+        await record_audit_log(
+            session,
+            actor_type=OwnerType.SYSTEM.value,
+            actor_id=None,
+            action="order.on_hold",
+            order_id=order.id,
+            merchant_id=order.merchant_id,
+            trader_id=order.trader_id,
+            payload={"reason": "receipt_buffer_expired"},
+        )
+    if orders:
+        await session.commit()
+    return len(orders)
+
+
+async def _handle_on_hold_timeouts(session: AsyncSession, *, now: datetime) -> int:
+    stmt = (
+        select(Order)
+        .where(
+            Order.status == OrderStatus.ON_HOLD.value,
+            Order.on_hold_until.is_not(None),
+            Order.on_hold_until <= now,
+        )
+        .with_for_update(skip_locked=True)
+        .limit(100)
+    )
+    orders = list((await session.execute(stmt)).scalars().all())
+    escalated = 0
+    for order in orders:
+        assert_transition_allowed(OrderStatus.ON_HOLD, OrderStatus.DISPUTE)
+        existing_dispute = (
+            await session.execute(
+                select(Dispute.id).where(Dispute.order_id == order.id)
+            )
+        ).scalar_one_or_none()
+        if existing_dispute is None:
+            session.add(
+                Dispute(
+                    order_id=order.id,
+                    opened_by=OwnerType.SYSTEM.value,
+                    reason="on_hold timeout exceeded without confirmed payment",
+                )
+            )
+        order.status = OrderStatus.DISPUTE.value
+        await record_audit_log(
+            session,
+            actor_type=OwnerType.SYSTEM.value,
+            actor_id=None,
+            action="order.dispute_opened",
+            order_id=order.id,
+            merchant_id=order.merchant_id,
+            trader_id=order.trader_id,
+            payload={"reason": "on_hold_timeout"},
+        )
+        escalated += 1
+    if escalated:
+        await session.commit()
+    return escalated
+
+
+async def run_order_timers_cycle() -> dict[str, int]:
+    """Execute one timer sweep across created, processing, awaiting_receipt, and on_hold."""
+    now = datetime.now(UTC)
+    session_factory = get_session_factory()
+    async with session_factory() as session:
+        expired_created = await _expire_unclaimed_created_orders(session, now=now)
+        handled_processing = await _handle_expired_processing_orders(session, now=now)
+        moved_on_hold = await _handle_awaiting_receipt_timeouts(session, now=now)
+        escalated_disputes = await _handle_on_hold_timeouts(session, now=now)
+
+    return {
+        "expired_created": expired_created,
+        "handled_processing": handled_processing,
+        "moved_on_hold": moved_on_hold,
+        "escalated_disputes": escalated_disputes,
+    }
+
+
+@celery_app.task(name="p2p_api.tasks.timers.process_order_timers")
+def process_order_timers() -> dict[str, int]:
+    """Celery Beat task sweeping order TTL and SLA deadlines."""
+    summary = asyncio.run(run_order_timers_cycle())
+    logger.info("Order timer sweep completed", extra={"extra_fields": summary})
+    return summary

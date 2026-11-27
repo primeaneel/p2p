@@ -1,0 +1,763 @@
+"""Order lifecycle service enforcing state machine, locks, idempotency, and ledger rules."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+from redis.asyncio import Redis
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from p2p_api.core.config import Settings
+from p2p_api.core.exceptions import (
+    IdempotencyConflictError,
+    InvalidOrderStateError,
+    MaintenanceModeError,
+    OrderNotFoundError,
+    QrDuplicateError,
+)
+from p2p_api.core.logging import bind_log_context
+from p2p_api.db.models import (
+    AccountType,
+    Dispute,
+    DisputeVerdict,
+    LedgerDirection,
+    LedgerReferenceType,
+    Merchant,
+    Order,
+    OrderStatus,
+    OwnerType,
+    Receipt,
+    ReceiptVerificationStatus,
+    Trader,
+)
+from p2p_api.db.redis import is_maintenance_mode, redis_distributed_lock
+from p2p_api.domain.finance import (
+    ZERO_USDT,
+    calculate_order_amounts,
+    quantize_rub,
+    quantize_usdt,
+    recalculate_expired_paid,
+)
+from p2p_api.domain.pdf_receipt import verify_pdf_receipt
+from p2p_api.domain.qr import parse_and_validate_qr
+from p2p_api.domain.state_machine import assert_transition_allowed
+from p2p_api.services.audit import record_audit_log
+from p2p_api.services.ledger import (
+    LedgerLine,
+    get_or_create_account,
+    lock_trader_escrow,
+    post_transaction,
+    re_reserve_from_available_or_insurance,
+    release_trader_escrow,
+    settle_paid_order,
+)
+from p2p_api.services.rate_provider import RateProvider
+from p2p_api.services.storage import S3ReceiptStorage
+
+
+async def create_order(
+    session: AsyncSession,
+    *,
+    redis_client: Redis | None,
+    settings: Settings,
+    merchant: Merchant,
+    merchant_order_id: str,
+    amount_rub: Decimal,
+    qr_payload: str,
+    webhook_url: str,
+    now: datetime | None = None,
+) -> tuple[Order, bool]:
+    """Create a new order or return an existing order on idempotent replay.
+
+    Returns (order, created_flag) where created_flag=True -> 201 Created, False -> 200 OK.
+    """
+    current_time = now or datetime.now(UTC)
+
+    if redis_client is not None and await is_maintenance_mode(redis_client):
+        raise MaintenanceModeError()
+
+    normalized_amount_rub = quantize_rub(amount_rub)
+
+    existing_stmt = select(Order).where(
+        Order.merchant_id == merchant.id,
+        Order.merchant_order_id == merchant_order_id,
+    )
+    existing_order = (await session.execute(existing_stmt)).scalar_one_or_none()
+    if existing_order is not None:
+        # Compare against parsed QR hash when valid or raw payload match to allow safe retries.
+        same_amount = existing_order.amount_rub == normalized_amount_rub
+        same_webhook = existing_order.webhook_url == webhook_url
+        same_qr_raw = existing_order.qr_payload == qr_payload.strip()
+        if not (same_amount and same_webhook and same_qr_raw):
+            try:
+                parsed_retry = parse_and_validate_qr(
+                    qr_payload,
+                    expected_amount_rub=normalized_amount_rub,
+                    min_remaining_ttl_seconds=0,
+                    now=current_time,
+                )
+                same_qr_hash = parsed_retry.qr_hash == existing_order.qr_hash
+            except Exception:
+                same_qr_hash = False
+            if not (same_amount and same_webhook and (same_qr_raw or same_qr_hash)):
+                raise IdempotencyConflictError()
+
+        bind_log_context(
+            order_id=str(existing_order.id),
+            merchant_id=str(merchant.id),
+        )
+        return existing_order, False
+
+    parsed_qr = parse_and_validate_qr(
+        qr_payload,
+        expected_amount_rub=normalized_amount_rub,
+        min_remaining_ttl_seconds=settings.qr_min_remaining_ttl_seconds,
+        now=current_time,
+    )
+
+    duplicate_qr = (
+        await session.execute(
+            select(Order.id).where(Order.qr_hash == parsed_qr.qr_hash)
+        )
+    ).scalar_one_or_none()
+    if duplicate_qr is not None:
+        raise QrDuplicateError()
+
+    rate_provider = RateProvider(settings=settings, redis_client=redis_client)
+    exchange_rate = await rate_provider.get_usdt_rub_rate()
+
+    financials = calculate_order_amounts(
+        amount_rub=normalized_amount_rub,
+        exchange_rate=exchange_rate,
+        platform_spread=settings.default_platform_spread,
+        merchant_fee_rate=merchant.fee_rate,
+    )
+
+    expires_at = current_time + timedelta(seconds=settings.order_ttl_seconds)
+    order = Order(
+        merchant_id=merchant.id,
+        merchant_order_id=merchant_order_id,
+        status=OrderStatus.CREATED.value,
+        amount_rub=financials.amount_rub,
+        rate_locked=financials.rate_locked,
+        amount_usdt=financials.amount_usdt,
+        platform_fee_usdt=financials.platform_fee_usdt,
+        trader_spread_usdt=ZERO_USDT,
+        qr_payload=parsed_qr.normalized_payload,
+        qr_hash=parsed_qr.qr_hash,
+        qr_expires_at=parsed_qr.qr_expires_at,
+        webhook_url=webhook_url,
+        expires_at=expires_at,
+    )
+    session.add(order)
+    await session.flush()
+
+    bind_log_context(order_id=str(order.id), merchant_id=str(merchant.id))
+    await record_audit_log(
+        session,
+        actor_type=OwnerType.MERCHANT.value,
+        actor_id=str(merchant.id),
+        action="order.created",
+        order_id=order.id,
+        merchant_id=merchant.id,
+        payload={
+            "merchant_order_id": merchant_order_id,
+            "amount_rub": str(order.amount_rub),
+            "amount_usdt": str(order.amount_usdt),
+            "rate_locked": str(order.rate_locked),
+        },
+    )
+    await session.commit()
+    await session.refresh(order)
+    return order, True
+
+
+async def get_merchant_order(
+    session: AsyncSession,
+    *,
+    settings: Settings,
+    merchant: Merchant,
+    order_id: UUID,
+) -> tuple[Order, str | None]:
+    """Fetch merchant-owned order and signed receipt URL if paid."""
+    stmt = select(Order).where(Order.id == order_id, Order.merchant_id == merchant.id)
+    order = (await session.execute(stmt)).scalar_one_or_none()
+    if order is None:
+        raise OrderNotFoundError()
+
+    bind_log_context(order_id=str(order.id), merchant_id=str(merchant.id))
+    receipt_url: str | None = None
+    if order.status == OrderStatus.PAID.value:
+        receipt_stmt = (
+            select(Receipt.storage_key)
+            .where(
+                Receipt.order_id == order.id,
+                Receipt.verification_status == ReceiptVerificationStatus.VERIFIED.value,
+            )
+            .order_by(Receipt.created_at.desc())
+            .limit(1)
+        )
+        storage_key = (await session.execute(receipt_stmt)).scalar_one_or_none()
+        if storage_key is not None:
+            receipt_url = await S3ReceiptStorage(settings).get_presigned_receipt_url(
+                storage_key
+            )
+
+    return order, receipt_url
+
+
+async def open_merchant_dispute(
+    session: AsyncSession,
+    *,
+    merchant: Merchant,
+    order_id: UUID,
+    reason: str,
+    evidence_url: str | None,
+    comment: str | None,
+) -> tuple[Dispute, Order, bool]:
+    """Open or idempotently fetch a merchant dispute on a paid or expired order."""
+    stmt = (
+        select(Order)
+        .where(Order.id == order_id, Order.merchant_id == merchant.id)
+        .with_for_update()
+    )
+    order = (await session.execute(stmt)).scalar_one_or_none()
+    if order is None:
+        raise OrderNotFoundError()
+
+    bind_log_context(
+        order_id=str(order.id),
+        merchant_id=str(merchant.id),
+        trader_id=str(order.trader_id) if order.trader_id else None,
+    )
+
+    existing_dispute = (
+        await session.execute(select(Dispute).where(Dispute.order_id == order.id))
+    ).scalar_one_or_none()
+    if existing_dispute is not None:
+        same_payload = (
+            existing_dispute.reason == reason
+            and existing_dispute.evidence_url == evidence_url
+            and existing_dispute.comment == comment
+        )
+        if not same_payload:
+            raise IdempotencyConflictError(
+                "Dispute already opened for this order with different details"
+            )
+        return existing_dispute, order, False
+
+    current_status = OrderStatus(order.status)
+    assert_transition_allowed(current_status, OrderStatus.DISPUTE)
+
+    if current_status == OrderStatus.EXPIRED:
+        if order.trader_id is None:
+            raise InvalidOrderStateError(
+                "Cannot open dispute on expired order without an assigned trader"
+            )
+        await re_reserve_from_available_or_insurance(
+            session,
+            trader_id=order.trader_id,
+            order_id=order.id,
+            amount_usdt=order.amount_usdt,
+            idempotency_key=f"order:{order.id}:dispute_re_reserve",
+        )
+
+    order.status = OrderStatus.DISPUTE.value
+    dispute = Dispute(
+        order_id=order.id,
+        opened_by=OwnerType.MERCHANT.value,
+        reason=reason,
+        evidence_url=evidence_url,
+        comment=comment,
+    )
+    session.add(dispute)
+    await session.flush()
+
+    await record_audit_log(
+        session,
+        actor_type=OwnerType.MERCHANT.value,
+        actor_id=str(merchant.id),
+        action="order.dispute_opened",
+        order_id=order.id,
+        merchant_id=merchant.id,
+        trader_id=order.trader_id,
+        payload={"reason": reason, "previous_status": current_status.value},
+    )
+    await session.commit()
+    await session.refresh(dispute)
+    await session.refresh(order)
+    return dispute, order, True
+
+
+async def accept_order_by_trader(
+    session: AsyncSession,
+    *,
+    redis_client: Redis | None,
+    settings: Settings,
+    order_id: UUID,
+    trader: Trader,
+    now: datetime | None = None,
+) -> Order:
+    """Trader accepts a created order, locking USDT from Available -> Frozen."""
+    current_time = now or datetime.now(UTC)
+
+    async def _execute() -> Order:
+        order = (
+            await session.execute(
+                select(Order).where(Order.id == order_id).with_for_update()
+            )
+        ).scalar_one_or_none()
+        if order is None:
+            raise OrderNotFoundError()
+
+        assert_transition_allowed(OrderStatus(order.status), OrderStatus.PROCESSING)
+        if order.expires_at <= current_time:
+            raise InvalidOrderStateError("Order TTL has already expired")
+
+        trader_row = (
+            await session.execute(
+                select(Trader).where(Trader.id == trader.id).with_for_update()
+            )
+        ).scalar_one()
+        if trader_row.is_banned:
+            raise InvalidOrderStateError("Banned trader cannot accept orders")
+
+        await lock_trader_escrow(
+            session,
+            trader_id=trader_row.id,
+            order_id=order.id,
+            amount_usdt=order.amount_usdt,
+            idempotency_key=f"order:{order.id}:accept:{trader_row.id}",
+        )
+
+        order.trader_id = trader_row.id
+        order.accepted_at = current_time
+        order.status = OrderStatus.PROCESSING.value
+        order.trader_spread_usdt = quantize_usdt(
+            order.amount_usdt * trader_row.spread_rate
+        )
+        await record_audit_log(
+            session,
+            actor_type=OwnerType.TRADER.value,
+            actor_id=str(trader_row.id),
+            action="order.accepted",
+            order_id=order.id,
+            merchant_id=order.merchant_id,
+            trader_id=trader_row.id,
+            payload={"amount_usdt": str(order.amount_usdt)},
+        )
+        await session.commit()
+        await session.refresh(order)
+        return order
+
+    if redis_client is not None:
+        async with redis_distributed_lock(
+            redis_client,
+            f"order:lock:{order_id}",
+            ttl_ms=settings.redis_lock_ttl_ms,
+        ) as acquired:
+            if not acquired:
+                raise InvalidOrderStateError(
+                    "Order is currently locked by another worker"
+                )
+            return await _execute()
+
+    return await _execute()
+
+
+async def mark_awaiting_receipt(
+    session: AsyncSession,
+    *,
+    settings: Settings,
+    order_id: UUID,
+    trader_id: UUID,
+    now: datetime | None = None,
+) -> Order:
+    """Trader presses 'I paid (Awaiting receipt)', blocking re-route for 3-5 minutes."""
+    current_time = now or datetime.now(UTC)
+    order = (
+        await session.execute(
+            select(Order)
+            .where(Order.id == order_id, Order.trader_id == trader_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if order is None:
+        raise OrderNotFoundError()
+
+    assert_transition_allowed(OrderStatus(order.status), OrderStatus.AWAITING_RECEIPT)
+    if order.expires_at <= current_time:
+        raise InvalidOrderStateError("Order TTL has already expired")
+
+    buffer_until = current_time + timedelta(
+        seconds=settings.awaiting_receipt_buffer_seconds
+    )
+    order.status = OrderStatus.AWAITING_RECEIPT.value
+    order.receipt_buffer_until = buffer_until
+    await record_audit_log(
+        session,
+        actor_type=OwnerType.TRADER.value,
+        actor_id=str(trader_id),
+        action="order.awaiting_receipt",
+        order_id=order.id,
+        merchant_id=order.merchant_id,
+        trader_id=trader_id,
+        payload={"receipt_buffer_until": buffer_until.isoformat()},
+    )
+    await session.commit()
+    await session.refresh(order)
+    return order
+
+
+async def submit_receipt_pdf(
+    session: AsyncSession,
+    *,
+    settings: Settings,
+    order_id: UUID,
+    trader_id: UUID,
+    pdf_bytes: bytes,
+    mime_type: str,
+    storage_key: str | None = None,
+    now: datetime | None = None,
+) -> tuple[Order, Receipt]:
+    """Verify PDF receipt; settle order to paid or move to on_hold on verification failure."""
+    current_time = now or datetime.now(UTC)
+    order = (
+        await session.execute(
+            select(Order)
+            .where(Order.id == order_id, Order.trader_id == trader_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if order is None:
+        raise OrderNotFoundError()
+
+    current_status = OrderStatus(order.status)
+    if current_status not in (OrderStatus.PROCESSING, OrderStatus.AWAITING_RECEIPT):
+        raise InvalidOrderStateError(
+            f"Cannot upload receipt in state {current_status.value}"
+        )
+    if order.accepted_at is None:
+        raise InvalidOrderStateError("Order has no accepted_at timestamp")
+
+    verification = verify_pdf_receipt(
+        pdf_bytes=pdf_bytes,
+        mime_type=mime_type,
+        expected_amount_rub=order.amount_rub,
+        order_accepted_at=order.accepted_at,
+    )
+
+    resolved_storage_key = storage_key or await S3ReceiptStorage(
+        settings
+    ).upload_receipt_pdf(
+        order_id=order.id,
+        pdf_bytes=pdf_bytes,
+        mime_type=mime_type,
+    )
+
+    receipt = Receipt(
+        order_id=order.id,
+        mime_type=mime_type,
+        pdf_producer=verification.pdf_producer,
+        pdf_creator=verification.pdf_creator,
+        parsed_amount_rub=verification.parsed_amount_rub,
+        parsed_paid_at=verification.parsed_paid_at,
+        verification_status=(
+            ReceiptVerificationStatus.VERIFIED.value
+            if verification.verified
+            else ReceiptVerificationStatus.FAILED.value
+        ),
+        failure_reason=verification.failure_reason,
+        storage_key=resolved_storage_key,
+    )
+    session.add(receipt)
+
+    if verification.verified:
+        assert_transition_allowed(current_status, OrderStatus.PAID)
+        merchant_payout = quantize_usdt(order.amount_usdt - order.platform_fee_usdt)
+        await settle_paid_order(
+            session,
+            order_id=order.id,
+            trader_id=trader_id,
+            merchant_id=order.merchant_id,
+            frozen_usdt=order.amount_usdt,
+            merchant_payout_usdt=merchant_payout,
+            platform_fee_usdt=order.platform_fee_usdt,
+            trader_spread_usdt=order.trader_spread_usdt,
+            idempotency_key=f"order:{order.id}:paid",
+        )
+        order.status = OrderStatus.PAID.value
+        action = "order.paid"
+    else:
+        assert_transition_allowed(current_status, OrderStatus.ON_HOLD)
+        order.status = OrderStatus.ON_HOLD.value
+        order.on_hold_until = current_time + timedelta(
+            seconds=settings.on_hold_timeout_seconds
+        )
+        action = "order.on_hold"
+
+    await record_audit_log(
+        session,
+        actor_type=OwnerType.TRADER.value,
+        actor_id=str(trader_id),
+        action=action,
+        order_id=order.id,
+        merchant_id=order.merchant_id,
+        trader_id=trader_id,
+        payload={
+            "verified": verification.verified,
+            "failure_reason": verification.failure_reason,
+        },
+    )
+    await session.commit()
+    await session.refresh(order)
+    await session.refresh(receipt)
+    return order, receipt
+
+
+async def reroute_or_expire_processing_order(
+    session: AsyncSession,
+    *,
+    settings: Settings,
+    order_id: UUID,
+    actor_type: str,
+    now: datetime | None = None,
+) -> Order:
+    """Release escrow and either re-route to created (TTL > 120s) or mark expired."""
+    current_time = now or datetime.now(UTC)
+    order = (
+        await session.execute(
+            select(Order).where(Order.id == order_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if order is None:
+        raise OrderNotFoundError()
+
+    current_status = OrderStatus(order.status)
+    if current_status != OrderStatus.PROCESSING or order.trader_id is None:
+        raise InvalidOrderStateError("Only processing orders can be rerouted/expired")
+
+    trader_id = order.trader_id
+    remaining_order_ttl = (order.expires_at - current_time).total_seconds()
+    remaining_qr_ttl = (
+        (order.qr_expires_at - current_time).total_seconds()
+        if order.qr_expires_at is not None
+        else remaining_order_ttl
+    )
+    effective_remaining = min(remaining_order_ttl, remaining_qr_ttl)
+
+    await release_trader_escrow(
+        session,
+        trader_id=trader_id,
+        order_id=order.id,
+        amount_usdt=order.amount_usdt,
+        idempotency_key=f"order:{order.id}:release:{trader_id}:{int(current_time.timestamp())}",
+    )
+
+    if effective_remaining > settings.qr_min_remaining_ttl_seconds:
+        assert_transition_allowed(current_status, OrderStatus.CREATED)
+        order.status = OrderStatus.CREATED.value
+        order.trader_id = None
+        order.accepted_at = None
+        order.trader_spread_usdt = ZERO_USDT
+        action = "order.rerouted"
+    else:
+        assert_transition_allowed(current_status, OrderStatus.EXPIRED)
+        order.status = OrderStatus.EXPIRED.value
+        action = "order.expired"
+
+    if actor_type == OwnerType.SYSTEM.value:
+        trader_row = (
+            await session.execute(
+                select(Trader).where(Trader.id == trader_id).with_for_update()
+            )
+        ).scalar_one()
+        trader_row.consecutive_skips += 1
+        if trader_row.consecutive_skips >= settings.trader_consecutive_skips_limit:
+            trader_row.is_online = False
+
+    await record_audit_log(
+        session,
+        actor_type=actor_type,
+        actor_id=str(trader_id) if actor_type == OwnerType.TRADER.value else None,
+        action=action,
+        order_id=order.id,
+        merchant_id=order.merchant_id,
+        trader_id=trader_id,
+        payload={"effective_remaining_seconds": int(effective_remaining)},
+    )
+    await session.commit()
+    await session.refresh(order)
+    return order
+
+
+async def resolve_dispute(
+    session: AsyncSession,
+    *,
+    order_id: UUID,
+    verdict: DisputeVerdict,
+    actual_rate: Decimal | None = None,
+    penalty_usdt: Decimal = ZERO_USDT,
+    now: datetime | None = None,
+) -> Order:
+    """Resolve an active dispute with Resolved_Paid, Resolved_Failed, or Resolved_Penalty."""
+    current_time = now or datetime.now(UTC)
+    order = (
+        await session.execute(
+            select(Order).where(Order.id == order_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if order is None:
+        raise OrderNotFoundError()
+
+    assert_transition_allowed(
+        OrderStatus(order.status),
+        OrderStatus.CANCELED
+        if verdict == DisputeVerdict.RESOLVED_FAILED
+        else OrderStatus.PAID,
+    )
+    if order.trader_id is None:
+        raise InvalidOrderStateError("Disputed order must have an assigned trader")
+
+    dispute = (
+        await session.execute(
+            select(Dispute).where(Dispute.order_id == order.id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if dispute is None:
+        raise InvalidOrderStateError("Dispute record does not exist")
+
+    merchant = (
+        await session.execute(select(Merchant).where(Merchant.id == order.merchant_id))
+    ).scalar_one()
+    trader = (
+        await session.execute(
+            select(Trader).where(Trader.id == order.trader_id).with_for_update()
+        )
+    ).scalar_one()
+
+    if verdict == DisputeVerdict.RESOLVED_FAILED:
+        await release_trader_escrow(
+            session,
+            trader_id=trader.id,
+            order_id=order.id,
+            amount_usdt=order.amount_usdt,
+            idempotency_key=f"dispute:{dispute.id}:failed",
+            reference_type=LedgerReferenceType.DISPUTE,
+        )
+        order.status = OrderStatus.CANCELED.value
+    elif verdict == DisputeVerdict.RESOLVED_PAID:
+        is_overdue = current_time > order.expires_at
+        if is_overdue and actual_rate is not None:
+            recalc = recalculate_expired_paid(
+                amount_rub=order.amount_rub,
+                rate_locked=order.rate_locked,
+                rate_actual=actual_rate,
+                frozen_usdt=order.amount_usdt,
+                merchant_fee_rate=merchant.fee_rate,
+                trader_spread_rate=trader.spread_rate,
+            )
+            merchant_payout = recalc.merchant_payout_usdt
+            platform_fee = recalc.platform_fee_usdt
+            trader_spread = recalc.trader_spread_usdt
+            delta = recalc.delta_usdt
+        else:
+            merchant_payout = quantize_usdt(order.amount_usdt - order.platform_fee_usdt)
+            platform_fee = order.platform_fee_usdt
+            trader_spread = order.trader_spread_usdt
+            delta = ZERO_USDT
+
+        await settle_paid_order(
+            session,
+            order_id=order.id,
+            trader_id=trader.id,
+            merchant_id=merchant.id,
+            frozen_usdt=order.amount_usdt,
+            merchant_payout_usdt=merchant_payout,
+            platform_fee_usdt=platform_fee,
+            trader_spread_usdt=trader_spread,
+            extra_delta_usdt=delta,
+            idempotency_key=f"dispute:{dispute.id}:paid",
+        )
+        order.status = OrderStatus.PAID.value
+    else:
+        # Resolved_Penalty: force payout to merchant without spread + fine trader & ban
+        merchant_payout = quantize_usdt(order.amount_usdt - order.platform_fee_usdt)
+        await settle_paid_order(
+            session,
+            order_id=order.id,
+            trader_id=trader.id,
+            merchant_id=merchant.id,
+            frozen_usdt=order.amount_usdt,
+            merchant_payout_usdt=merchant_payout,
+            platform_fee_usdt=order.platform_fee_usdt,
+            trader_spread_usdt=ZERO_USDT,
+            idempotency_key=f"dispute:{dispute.id}:penalty_settle",
+        )
+        fine = quantize_usdt(penalty_usdt)
+        if fine > ZERO_USDT:
+            avail = await get_or_create_account(
+                session,
+                account_type=AccountType.TRADER_AVAILABLE,
+                owner_type=OwnerType.TRADER,
+                owner_id=trader.id,
+            )
+            ins = await get_or_create_account(
+                session,
+                account_type=AccountType.TRADER_INSURANCE,
+                owner_type=OwnerType.TRADER,
+                owner_id=trader.id,
+            )
+            fee_acc = await get_or_create_account(
+                session,
+                account_type=AccountType.PLATFORM_FEE,
+                owner_type=OwnerType.PLATFORM,
+                owner_id=None,
+            )
+            from_avail = min(avail.balance_usdt, fine)
+            from_ins = min(ins.balance_usdt, quantize_usdt(fine - from_avail))
+            total_fine = quantize_usdt(from_avail + from_ins)
+            if total_fine > ZERO_USDT:
+                penalty_lines: list[LedgerLine] = []
+                if from_avail > ZERO_USDT:
+                    penalty_lines.append(
+                        LedgerLine(avail.id, LedgerDirection.DEBIT, from_avail)
+                    )
+                if from_ins > ZERO_USDT:
+                    penalty_lines.append(
+                        LedgerLine(ins.id, LedgerDirection.DEBIT, from_ins)
+                    )
+                penalty_lines.append(
+                    LedgerLine(fee_acc.id, LedgerDirection.CREDIT, total_fine)
+                )
+                await post_transaction(
+                    session,
+                    lines=penalty_lines,
+                    reference_type=LedgerReferenceType.DISPUTE,
+                    reference_id=order.id,
+                    idempotency_key=f"dispute:{dispute.id}:penalty_fine",
+                )
+        trader.is_banned = True
+        trader.is_online = False
+        order.status = OrderStatus.PAID.value
+
+    dispute.verdict = verdict.value
+    dispute.actual_rate = actual_rate
+    dispute.resolved_at = current_time
+
+    await record_audit_log(
+        session,
+        actor_type="admin",
+        actor_id="arbiter",
+        action=f"dispute.{verdict.value}",
+        order_id=order.id,
+        merchant_id=order.merchant_id,
+        trader_id=trader.id,
+        payload={"verdict": verdict.value, "actual_rate": str(actual_rate)},
+    )
+    await session.commit()
+    await session.refresh(order)
+    return order

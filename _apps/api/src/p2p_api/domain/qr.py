@@ -1,0 +1,207 @@
+"""QR code parser, normalizer, and validator for NSPK SBP and GOST R 56042-2014."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
+from p2p_api.core.exceptions import (
+    QrAmountMismatchError,
+    QrInvalidFormatError,
+    QrTtlTooLowError,
+)
+from p2p_api.domain.finance import quantize_rub
+
+_GOST_HEADER_RE = re.compile(r"^ST0001[12]\|", re.IGNORECASE)
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedQr:
+    """Validated and normalized QR payload with deterministic SHA-256 hash."""
+
+    normalized_payload: str
+    qr_hash: str
+    amount_rub: Decimal
+    qr_expires_at: datetime | None
+
+
+def _parse_kopecks_to_rub(raw_sum: str) -> Decimal:
+    try:
+        kopecks = Decimal(raw_sum.strip())
+    except InvalidOperation as exc:
+        raise QrInvalidFormatError("QR Sum parameter is not numeric") from exc
+    if kopecks <= Decimal("0"):
+        raise QrAmountMismatchError("QR Sum must be positive")
+    return quantize_rub(kopecks / Decimal("100"))
+
+
+def _parse_ttl_timestamp(
+    *,
+    ttl_value: str | None,
+    exp_value: str | None,
+    now: datetime,
+    min_remaining_ttl_seconds: int,
+) -> datetime | None:
+    if ttl_value is not None:
+        try:
+            ttl_seconds = int(ttl_value.strip())
+        except ValueError as exc:
+            raise QrInvalidFormatError("QR ttl parameter is invalid") from exc
+        if ttl_seconds < min_remaining_ttl_seconds:
+            raise QrTtlTooLowError(
+                f"Remaining dynamic QR TTL ({ttl_seconds}s) is below {min_remaining_ttl_seconds}s"
+            )
+        return now + timedelta(seconds=ttl_seconds)
+
+    if exp_value is not None:
+        raw_exp = exp_value.strip()
+        try:
+            if raw_exp.isdigit():
+                expires_at = datetime.fromtimestamp(int(raw_exp), tz=UTC)
+            else:
+                parsed = datetime.fromisoformat(raw_exp.replace("Z", "+00:00"))
+                expires_at = parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+        except ValueError as exc:
+            raise QrInvalidFormatError("QR exp parameter is invalid") from exc
+
+        remaining = (expires_at - now).total_seconds()
+        if remaining < min_remaining_ttl_seconds:
+            raise QrTtlTooLowError(
+                f"Remaining dynamic QR TTL ({int(remaining)}s) is below {min_remaining_ttl_seconds}s"
+            )
+        return expires_at
+
+    return None
+
+
+def _parse_nspk_url(
+    raw_qr: str,
+    *,
+    expected_amount_rub: Decimal,
+    min_remaining_ttl_seconds: int,
+    now: datetime,
+) -> ParsedQr:
+    parsed = urlparse(raw_qr)
+    if parsed.scheme.lower() != "https" or parsed.netloc.lower() != "qr.nspk.ru":
+        raise QrInvalidFormatError("NSPK QR must start with https://qr.nspk.ru/")
+    if not parsed.path or parsed.path == "/":
+        raise QrInvalidFormatError("NSPK QR path is missing")
+
+    query_items = parse_qsl(parsed.query, keep_blank_values=False)
+    params = {k.lower(): v for k, v in query_items}
+
+    raw_sum = params.get("sum")
+    if raw_sum is None:
+        raise QrAmountMismatchError("NSPK QR payload does not contain sum parameter")
+    qr_amount_rub = _parse_kopecks_to_rub(raw_sum)
+    if qr_amount_rub != quantize_rub(expected_amount_rub):
+        raise QrAmountMismatchError(
+            f"QR amount {qr_amount_rub} does not match expected {quantize_rub(expected_amount_rub)}"
+        )
+
+    qr_expires_at = _parse_ttl_timestamp(
+        ttl_value=params.get("ttl"),
+        exp_value=params.get("exp") or params.get("expires_at"),
+        now=now,
+        min_remaining_ttl_seconds=min_remaining_ttl_seconds,
+    )
+
+    normalized_query = urlencode(sorted((k.lower(), v) for k, v in query_items))
+    normalized = urlunparse(
+        ("https", "qr.nspk.ru", parsed.path.rstrip("/"), "", normalized_query, "")
+    )
+    qr_hash = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    return ParsedQr(
+        normalized_payload=normalized,
+        qr_hash=qr_hash,
+        amount_rub=qr_amount_rub,
+        qr_expires_at=qr_expires_at,
+    )
+
+
+def _parse_gost_qr(
+    raw_qr: str,
+    *,
+    expected_amount_rub: Decimal,
+    min_remaining_ttl_seconds: int,
+    now: datetime,
+) -> ParsedQr:
+    segments = [seg for seg in raw_qr.split("|") if seg]
+    if len(segments) < 2:
+        raise QrInvalidFormatError("GOST R 56042-2014 QR has insufficient fields")
+
+    header = segments[0].upper()
+    kv_pairs: list[tuple[str, str]] = []
+    fields_lower: dict[str, str] = {}
+    for seg in segments[1:]:
+        if "=" not in seg:
+            raise QrInvalidFormatError("Malformed GOST QR key=value field")
+        key, value = seg.split("=", 1)
+        key_clean = key.strip()
+        value_clean = value.strip()
+        kv_pairs.append((key_clean, value_clean))
+        fields_lower[key_clean.lower()] = value_clean
+
+    raw_sum = fields_lower.get("sum")
+    if raw_sum is None:
+        raise QrAmountMismatchError("GOST QR payload does not contain Sum field")
+    qr_amount_rub = _parse_kopecks_to_rub(raw_sum)
+    if qr_amount_rub != quantize_rub(expected_amount_rub):
+        raise QrAmountMismatchError(
+            f"QR amount {qr_amount_rub} does not match expected {quantize_rub(expected_amount_rub)}"
+        )
+
+    qr_expires_at = _parse_ttl_timestamp(
+        ttl_value=fields_lower.get("ttl"),
+        exp_value=fields_lower.get("exp"),
+        now=now,
+        min_remaining_ttl_seconds=min_remaining_ttl_seconds,
+    )
+
+    normalized = "|".join([header, *(f"{k}={v}" for k, v in kv_pairs)])
+    qr_hash = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    return ParsedQr(
+        normalized_payload=normalized,
+        qr_hash=qr_hash,
+        amount_rub=qr_amount_rub,
+        qr_expires_at=qr_expires_at,
+    )
+
+
+def parse_and_validate_qr(
+    qr_payload: str,
+    *,
+    expected_amount_rub: Decimal,
+    min_remaining_ttl_seconds: int = 120,
+    now: datetime | None = None,
+) -> ParsedQr:
+    """Validate NSPK or GOST R 56042-2014 QR payload and return normalized hash."""
+    raw = qr_payload.strip()
+    if not raw:
+        raise QrInvalidFormatError("QR payload cannot be empty")
+
+    current_time = now or datetime.now(UTC)
+
+    if raw.lower().startswith("https://qr.nspk.ru/"):
+        return _parse_nspk_url(
+            raw,
+            expected_amount_rub=expected_amount_rub,
+            min_remaining_ttl_seconds=min_remaining_ttl_seconds,
+            now=current_time,
+        )
+
+    if _GOST_HEADER_RE.match(raw):
+        return _parse_gost_qr(
+            raw,
+            expected_amount_rub=expected_amount_rub,
+            min_remaining_ttl_seconds=min_remaining_ttl_seconds,
+            now=current_time,
+        )
+
+    raise QrInvalidFormatError(
+        "QR must start with https://qr.nspk.ru/ or follow GOST R 56042-2014 (ST00012)"
+    )
