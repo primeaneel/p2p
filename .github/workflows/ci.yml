@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.13.10
+
+      - name: Install Node.js dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check Node.js lint
+        run: pnpm exec oxlint .
+
+      - name: Check Node.js formatting
+        run: pnpm exec oxfmt --check .
+
+      - name: Install Python dependencies
+        run: uv sync --locked --all-packages
+
+      - name: Check Python lint
+        run: uv run --all-packages ruff check .
+
+      - name: Check Python formatting
+        run: uv run --all-packages ruff format --check .
+
+      - name: Check Python types
+        run: uv run --all-packages ty check
+
+      - name: Test Python code
+        run: uv run --all-packages pytest

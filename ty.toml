@@ -1,0 +1,10 @@
+[src]
+include = ["_apps/*/src", "_packages/*/src"]
+
+[environment]
+python-version = "3.15"
+
+[rules]
+import-not-found = "error"
+invalid-assignment = "error"
+invalid-explicit-return = "error"
