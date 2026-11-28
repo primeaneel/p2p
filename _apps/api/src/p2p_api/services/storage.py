@@ -19,6 +19,7 @@ class S3ReceiptStorage:
         self._settings = settings
 
     def _create_client(self, *, endpoint_url: str) -> Any:
+        """Create configured boto3 S3 client instance."""
         return boto3.client(
             "s3",
             endpoint_url=endpoint_url,
@@ -56,6 +57,7 @@ class S3ReceiptStorage:
         content: bytes,
         content_type: str,
     ) -> None:
+        """Synchronously upload object bytes to S3 bucket."""
         client = self._create_client(endpoint_url=self._settings.s3_endpoint_url)
         client.put_object(
             Bucket=self._settings.s3_bucket_receipts,
@@ -106,6 +108,7 @@ class S3ReceiptStorage:
         return storage_key
 
     def _presign_get_sync(self, *, storage_key: str) -> str:
+        """Synchronously generate presigned GET URL for private object."""
         presign_endpoint = (
             self._settings.s3_public_endpoint_url or self._settings.s3_endpoint_url
         )

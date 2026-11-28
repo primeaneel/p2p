@@ -48,4 +48,4 @@ async def redis_distributed_lock(
         yield acquired
     finally:
         if acquired:
-            await redis_client.eval(_RELEASE_LOCK_LUA, 1, key, token)  # type: ignore[misc]
+            await redis_client.eval(_RELEASE_LOCK_LUA, 1, key, token)

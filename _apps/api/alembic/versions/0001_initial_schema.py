@@ -245,7 +245,6 @@ def upgrade() -> None:
     op.create_index("ix_audit_logs_order_id", "audit_logs", ["order_id"])
     op.create_index("ix_audit_logs_trace_id", "audit_logs", ["trace_id"])
 
-    # Enforce append-only semantics on ledger_entries and audit_logs in PostgreSQL
     op.execute(
         """
         CREATE OR REPLACE FUNCTION prevent_append_only_mutation()

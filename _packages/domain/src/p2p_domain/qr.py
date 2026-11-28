@@ -30,6 +30,7 @@ class ParsedQr:
 
 
 def _parse_kopecks_to_rub(raw_sum: str) -> Decimal:
+    """Parse kopecks string value and convert to quantized RUB Decimal."""
     try:
         kopecks = Decimal(raw_sum.strip())
     except InvalidOperation as exc:
@@ -46,6 +47,7 @@ def _parse_ttl_timestamp(
     now: datetime,
     min_remaining_ttl_seconds: int,
 ) -> datetime | None:
+    """Parse QR expiration timestamp and validate minimum remaining lifetime."""
     if ttl_value is not None:
         try:
             ttl_seconds = int(ttl_value.strip())
@@ -85,6 +87,7 @@ def _parse_nspk_url(
     min_remaining_ttl_seconds: int,
     now: datetime,
 ) -> ParsedQr:
+    """Validate NSPK URL format, compare amount, check TTL, and calculate payload hash."""
     parsed = urlparse(raw_qr)
     if parsed.scheme.lower() != "https" or parsed.netloc.lower() != "qr.nspk.ru":
         raise QrInvalidFormatError("NSPK QR must start with https://qr.nspk.ru/")
@@ -130,6 +133,7 @@ def _parse_gost_qr(
     min_remaining_ttl_seconds: int,
     now: datetime,
 ) -> ParsedQr:
+    """Validate GOST R 56042-2014 QR format, compare amount, and calculate payload hash."""
     segments = [seg for seg in raw_qr.split("|") if seg]
     if len(segments) < 2:
         raise QrInvalidFormatError("GOST R 56042-2014 QR has insufficient fields")

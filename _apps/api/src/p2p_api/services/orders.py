@@ -105,7 +105,6 @@ async def create_order(
     )
     existing_order = (await session.execute(existing_stmt)).scalar_one_or_none()
     if existing_order is not None:
-        # Compare against parsed QR hash when valid or raw payload match to allow safe retries.
         same_amount = existing_order.amount_rub == normalized_amount_rub
         same_webhook = existing_order.webhook_url == webhook_url
         same_qr_raw = existing_order.qr_payload == qr_payload.strip()
@@ -336,6 +335,7 @@ async def accept_order_by_trader(
     current_time = now or datetime.now(UTC)
 
     async def _execute() -> Order:
+        """Execute transactional checks, escrow locking, and order status transition."""
         order = (
             await session.execute(
                 select(Order).where(Order.id == order_id).with_for_update()
@@ -803,7 +803,6 @@ async def resolve_dispute(
         )
     ).scalar_one()
 
-    # Check whether this order was already settled to merchant in the ledger
     existing_settlement = (
         await session.execute(
             select(LedgerEntry.id).where(
@@ -887,7 +886,6 @@ async def resolve_dispute(
             )
         order.status = OrderStatus.PAID.value
     else:
-        # Resolved_Penalty: merchant receives/keeps payout without trader spread + fine trader & ban
         if not already_settled:
             merchant_payout = quantize_usdt(order.amount_usdt - order.platform_fee_usdt)
             await settle_paid_order(
@@ -902,7 +900,6 @@ async def resolve_dispute(
                 idempotency_key=f"dispute:{dispute.id}:penalty_settle",
             )
         else:
-            # Order was already settled and merchant was paid; claw back trader spread to platform fee
             if order.trader_spread_usdt > ZERO_USDT:
                 trader_avail = await get_or_create_account(
                     session,

@@ -31,6 +31,7 @@ class LedgerLine:
 
 
 def _owner_key(owner_type: OwnerType, owner_id: UUID | None) -> str:
+    """Format owner key string from owner UUID or platform role."""
     if owner_id is not None:
         return str(owner_id)
     return owner_type.value
@@ -118,7 +119,6 @@ async def post_transaction(
     if existing is not None:
         return existing
 
-    # Deterministic lock ordering by account UUID prevents cross-transaction deadlocks.
     account_ids = sorted({line.account_id for line in normalized_lines})
     locked_accounts_result = await session.execute(
         select(Account)
@@ -383,6 +383,7 @@ async def re_reserve_from_available_or_insurance(
 
 
 def _owner_account_types(owner_type: OwnerType) -> tuple[AccountType, AccountType]:
+    """Map owner type to corresponding available and frozen ledger account types."""
     if owner_type == OwnerType.TRADER:
         return AccountType.TRADER_AVAILABLE, AccountType.TRADER_FROZEN
     if owner_type == OwnerType.MERCHANT:

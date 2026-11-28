@@ -742,3 +742,156 @@ def test_admin_orders_lookup_and_registry(test_env: TestEnv) -> None:
     )
     assert non_existent.status_code == 404
     assert non_existent.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_admin_merchants_management_flow(test_env: TestEnv) -> None:
+    """Verify admin merchant onboarding, registry listing, detail lookup, fee updating, direct ledger deposit, and audit logging."""
+    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+
+    create_resp = test_env.client.post(
+        "/v1/admin/merchants",
+        headers=admin_headers,
+        json={
+            "name": "Alpha Merchant LLC",
+            "fee_rate": "0.025000",
+            "is_active": True,
+        },
+    )
+    assert create_resp.status_code == 201
+    m_data = create_resp.json()
+    merchant_id = m_data["id"]
+    assert m_data["name"] == "Alpha Merchant LLC"
+    assert m_data["api_key"].startswith("pk_")
+    assert m_data["api_secret"] is not None
+    assert m_data["api_secret"].startswith("sk_")
+    assert m_data["fee_rate"] == "0.025000"
+    assert m_data["is_active"] is True
+    assert m_data["totp_enabled"] is False
+
+    list_resp = test_env.client.get(
+        "/v1/admin/merchants",
+        headers=admin_headers,
+        params={"is_active": True},
+    )
+    assert list_resp.status_code == 200
+    ids = [m["id"] for m in list_resp.json()]
+    assert merchant_id in ids
+
+    detail_resp = test_env.client.get(
+        f"/v1/admin/merchants/{merchant_id}",
+        headers=admin_headers,
+    )
+    assert detail_resp.status_code == 200
+    detail_data = detail_resp.json()
+    assert detail_data["id"] == merchant_id
+    assert detail_data["available_usdt"] == "0.000000"
+    assert detail_data["frozen_usdt"] == "0.000000"
+
+    patch_resp = test_env.client.patch(
+        f"/v1/admin/merchants/{merchant_id}",
+        headers=admin_headers,
+        json={
+            "fee_rate": "0.018000",
+            "is_active": False,
+        },
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["fee_rate"] == "0.018000"
+    assert patch_resp.json()["is_active"] is False
+
+    dep_resp = test_env.client.post(
+        f"/v1/admin/merchants/{merchant_id}/deposit",
+        headers=admin_headers,
+        json={
+            "amount_usdt": "150.000000",
+            "idempotency_key": "dep-merchant-alpha-1",
+        },
+    )
+    assert dep_resp.status_code == 200
+    assert dep_resp.json()["amount_usdt"] == "150.000000"
+    assert dep_resp.json()["new_balance_usdt"] == "150.000000"
+    assert_ledger_zero_sum(test_env.sync_session)
+
+    audit_resp = test_env.client.get(
+        "/v1/admin/audit-logs",
+        headers=admin_headers,
+        params={"merchant_id": merchant_id},
+    )
+    assert audit_resp.status_code == 200
+    actions = [log["action"] for log in audit_resp.json()]
+    assert "admin.merchant_created" in actions
+    assert "admin.merchant_updated" in actions
+
+
+def test_admin_traders_management_flow(test_env: TestEnv) -> None:
+    """Verify admin trader registration, listing, detail lookup, ban/unban lifecycle, and 404 handling."""
+    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+
+    create_resp = test_env.client.post(
+        "/v1/admin/traders",
+        headers=admin_headers,
+        json={
+            "name": "Fast Trader Pro",
+            "spread_rate": "0.018000",
+            "telegram_chat_id": "tg_chat_fast_trader",
+        },
+    )
+    assert create_resp.status_code == 201
+    t_data = create_resp.json()
+    trader_id = t_data["id"]
+    assert t_data["name"] == "Fast Trader Pro"
+    assert t_data["api_key"].startswith("tk_")
+    assert t_data["spread_rate"] == "0.018000"
+    assert t_data["is_online"] is False
+    assert t_data["is_banned"] is False
+    assert t_data["telegram_chat_id"] == "tg_chat_fast_trader"
+
+    list_resp = test_env.client.get(
+        "/v1/admin/traders",
+        headers=admin_headers,
+    )
+    assert list_resp.status_code == 200
+    ids = [t["id"] for t in list_resp.json()]
+    assert trader_id in ids
+
+    detail_resp = test_env.client.get(
+        f"/v1/admin/traders/{trader_id}",
+        headers=admin_headers,
+    )
+    assert detail_resp.status_code == 200
+    detail_data = detail_resp.json()
+    assert detail_data["id"] == trader_id
+    assert detail_data["available_usdt"] == "0.000000"
+    assert detail_data["frozen_usdt"] == "0.000000"
+    assert detail_data["insurance_usdt"] == "0.000000"
+    assert detail_data["bank_account"] is None
+
+    ban_resp = test_env.client.post(
+        f"/v1/admin/traders/{trader_id}/ban",
+        headers=admin_headers,
+    )
+    assert ban_resp.status_code == 200
+    assert ban_resp.json()["is_banned"] is True
+
+    banned_list = test_env.client.get(
+        "/v1/admin/traders",
+        headers=admin_headers,
+        params={"is_banned": True},
+    )
+    assert banned_list.status_code == 200
+    banned_ids = [t["id"] for t in banned_list.json()]
+    assert trader_id in banned_ids
+
+    unban_resp = test_env.client.post(
+        f"/v1/admin/traders/{trader_id}/unban",
+        headers=admin_headers,
+    )
+    assert unban_resp.status_code == 200
+    assert unban_resp.json()["is_banned"] is False
+
+    missing_resp = test_env.client.get(
+        "/v1/admin/traders/00000000-0000-0000-0000-000000000000",
+        headers=admin_headers,
+    )
+    assert missing_resp.status_code == 404
+    assert missing_resp.json()["error"]["code"] == "NOT_FOUND"

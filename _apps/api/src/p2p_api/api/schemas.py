@@ -371,3 +371,89 @@ class PlatformPnlResponse(BaseModel):
     total_trader_spreads_usdt: str
     total_withdrawal_fees_usdt: str
     platform_fee_account_balance_usdt: str
+
+
+class AdminMerchantCreateRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    fee_rate: Decimal = Field(
+        default=Decimal("0.020000"), ge=Decimal("0.000000"), le=Decimal("0.500000")
+    )
+    is_active: bool = True
+
+
+class AdminMerchantResponse(BaseModel):
+    id: UUID
+    name: str
+    api_key: str
+    fee_rate: str
+    is_active: bool
+    totp_enabled: bool
+    created_at: datetime
+    api_secret: str | None = None
+
+
+class AdminMerchantDetailResponse(BaseModel):
+    id: UUID
+    name: str
+    api_key: str
+    fee_rate: str
+    is_active: bool
+    totp_enabled: bool
+    available_usdt: str
+    frozen_usdt: str
+    whitelist_address: str | None = None
+    whitelist_unlock_at: datetime | None = None
+    created_at: datetime
+
+
+class AdminMerchantUpdateRequest(BaseModel):
+    fee_rate: Decimal | None = Field(
+        default=None, ge=Decimal("0.000000"), le=Decimal("0.500000")
+    )
+    is_active: bool | None = None
+
+
+class AdminMerchantDepositRequest(BaseModel):
+    amount_usdt: StrictDecimal
+    idempotency_key: str = Field(min_length=4, max_length=128)
+
+
+class AdminMerchantDepositResponse(BaseModel):
+    merchant_id: UUID
+    amount_usdt: str
+    new_balance_usdt: str
+
+
+class AdminTraderCreateRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    spread_rate: Decimal = Field(
+        default=Decimal("0.015000"), ge=Decimal("0.000000"), le=Decimal("0.500000")
+    )
+    telegram_chat_id: str | None = Field(default=None, max_length=64)
+
+
+class AdminTraderResponse(BaseModel):
+    id: UUID
+    name: str
+    api_key: str
+    spread_rate: str
+    is_online: bool
+    is_banned: bool
+    telegram_chat_id: str | None = None
+    created_at: datetime
+
+
+class AdminTraderDetailResponse(BaseModel):
+    id: UUID
+    name: str
+    api_key: str
+    spread_rate: str
+    is_online: bool
+    is_banned: bool
+    consecutive_skips: int
+    telegram_chat_id: str | None = None
+    available_usdt: str
+    frozen_usdt: str
+    insurance_usdt: str
+    bank_account: TraderBankProfileResponse | None = None
+    created_at: datetime

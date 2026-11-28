@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 async def _expire_unclaimed_created_orders(
     session: AsyncSession, *, now: datetime
 ) -> int:
+    """Transition unclaimed created orders to expired status upon TTL exhaustion."""
     stmt = (
         select(Order)
         .where(
@@ -65,6 +66,7 @@ async def _expire_unclaimed_created_orders(
 async def _handle_expired_processing_orders(
     session: AsyncSession, *, now: datetime
 ) -> int:
+    """Reroute or expire processing orders whose TTL or dynamic QR has expired."""
     settings = get_settings()
     stmt = (
         select(Order.id)
@@ -95,6 +97,7 @@ async def _handle_expired_processing_orders(
 async def _handle_awaiting_receipt_timeouts(
     session: AsyncSession, *, now: datetime
 ) -> int:
+    """Escalate orders from awaiting_receipt to on_hold when the upload grace period expires."""
     settings = get_settings()
     stmt = (
         select(Order)
@@ -137,6 +140,7 @@ async def _handle_awaiting_receipt_timeouts(
 
 
 async def _handle_on_hold_timeouts(session: AsyncSession, *, now: datetime) -> int:
+    """Escalate orders from on_hold to dispute when the review window expires."""
     settings = get_settings()
     stmt = (
         select(Order)

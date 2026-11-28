@@ -66,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        """Propagate trace context and attach X-Trace-Id header to HTTP responses."""
         clear_log_context()
         incoming_trace_id = request.headers.get("X-Trace-Id") or str(uuid4())
         bind_log_context(trace_id=incoming_trace_id)
@@ -79,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(ApiError)
     async def api_error_handler(_request: Request, exc: ApiError) -> JSONResponse:
+        """Render domain ApiError into standardized ErrorEnvelope JSON payload."""
         envelope = ErrorEnvelope(
             error=ErrorDetail(
                 code=exc.code,
@@ -95,6 +97,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def validation_error_handler(
         _request: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        """Render FastAPI RequestValidationError into standardized INVALID_PAYLOAD envelope."""
         envelope = ErrorEnvelope(
             error=ErrorDetail(
                 code="INVALID_PAYLOAD",

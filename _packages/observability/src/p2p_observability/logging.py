@@ -98,6 +98,7 @@ class JsonLogFormatter(logging.Formatter):
         self._service_name = service_name
 
     def format(self, record: logging.LogRecord) -> str:
+        """Format log record into structured JSON payload with OpenTelemetry context."""
         span = trace.get_current_span()
         span_ctx = span.get_span_context()
         otel_trace_id = format(span_ctx.trace_id, "032x") if span_ctx.is_valid else None

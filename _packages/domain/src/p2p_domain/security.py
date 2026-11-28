@@ -38,6 +38,16 @@ def mask_api_key(api_key: str) -> str:
     return f"{api_key[:4]}...{api_key[-2:]}"
 
 
+def generate_api_key(prefix: str = "pk") -> str:
+    """Generate a high-entropy public API key token."""
+    return f"{prefix}_{secrets.token_hex(16)}"
+
+
+def generate_api_secret() -> str:
+    """Generate a cryptographic secret key for HMAC authentication."""
+    return f"sk_{secrets.token_urlsafe(32)}"
+
+
 def generate_totp_secret(num_bytes: int = 20) -> str:
     """Generate a Base32-encoded TOTP secret compatible with RFC 6238."""
     return base64.b32encode(secrets.token_bytes(num_bytes)).decode("ascii").rstrip("=")

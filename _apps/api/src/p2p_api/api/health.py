@@ -35,7 +35,7 @@ async def readiness(
         healthy = False
 
     try:
-        await redis_client.ping()  # type: ignore[misc]
+        await redis_client.ping()
         checks["redis"] = "up"
     except Exception:
         checks["redis"] = "down"

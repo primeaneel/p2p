@@ -22,14 +22,14 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
 | Метрика                    | Значение                      | Примечание                                              |
 | :------------------------- | :---------------------------- | :------------------------------------------------------ |
 | **Текущий статус релиза**  | `Ready for Review / Verified` | Все ключевые сценарии MVP реализованы и покрыты тестами |
-| **Всего задач в MVP**      | 60                            | Полный скоуп 10 эпиков                                  |
-| **Выполнено (Done)**       | 60 (100%)                     | Все модульные и интеграционные тесты проходят           |
+| **Всего задач в MVP**      | 62                            | Полный скоуп 10 эпиков                                  |
+| **Выполнено (Done)**       | 62 (100%)                     | Все модульные и интеграционные тесты проходят           |
 | **В работе (In Progress)** | 0                             | —                                                       |
 | **Бэклог V2/V3 (Future)**  | 14                            | Зафиксировано для следующих итераций                    |
-| **Тестовое покрытие**      | 95 тестов (100% pass)         | Unit, API, Service, Tasks, State Machine, Security      |
+| **Тестовое покрытие**      | 97 тестов (100% pass)         | Unit, API, Service, Tasks, State Machine, Security      |
 
 ```text
-[MVP Completion] [████████████████████████████████████████] 100% (60/60)
+[MVP Completion] [████████████████████████████████████████] 100% (62/62)
 ```
 
 ---
@@ -43,7 +43,7 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
 | **EPIC-03** | Merchant Gateway API                  | `api/v1/orders.py`, `services/orders.py`                    | 7     | `DONE` |
 | **EPIC-04** | Merchant Portal (ЛК Мерчанта)         | `api/v1/merchant_portal.py`, `services/merchant_portal.py`  | 5     | `DONE` |
 | **EPIC-05** | Trader Workspace (ЛК Трейдера)        | `api/v1/trader.py`, `services/trader.py`                    | 11    | `DONE` |
-| **EPIC-06** | Admin & Dispute Center (Арбитраж)     | `api/v1/admin.py`, `services/admin.py`                      | 8     | `DONE` |
+| **EPIC-06** | Admin & Dispute Center (Арбитраж)     | `api/v1/admin.py`, `services/admin.py`                      | 10    | `DONE` |
 | **EPIC-07** | Фоновые задачи и Celery Worker/Beat   | `tasks/` (timers, maintenance, webhooks, notifications)     | 10    | `DONE` |
 | **EPIC-08** | S3 Хранилище и валидация PDF-чеков    | `services/storage.py`, `_packages/domain/receipt_validator` | 4     | `DONE` |
 | **EPIC-09** | Observability, логгер и безопасность  | `_packages/observability`, `core/security.py`               | 5     | `DONE` |
@@ -327,6 +327,22 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
   - **Тест:** `test_disputes_and_admin.py::test_admin_audit_logs_sanitization`,
     `test_logging_and_redaction.py::test_sensitive_data_redaction`
 
+- [x] **ADMIN-09 (P0): Онбординг и управление мерчантами**
+  - **Описание:** `POST /v1/admin/merchants` с генерацией API-ключей/секретов,
+    `GET /v1/admin/merchants` (фильтры/пагинация), `GET /v1/admin/merchants/{id}` с балансами
+    леджера, `PATCH /v1/admin/merchants/{id}` и `POST /v1/admin/merchants/{id}/deposit` (прямое
+    пополнение Available USDT через Double-Entry Ledger).
+  - **DoD:** Автогенерация защищенных токенов, фиксация аудита действий администратора, балансировка
+    леджера.
+  - **Тест:** `test_disputes_and_admin.py::test_admin_merchants_management_flow`
+
+- [x] **ADMIN-10 (P0): Онбординг, мониторинг и блокировка трейдеров**
+  - **Описание:** `POST /v1/admin/traders` с генерацией токена API, `GET /v1/admin/traders` с
+    фильтрами, `GET /v1/admin/traders/{id}` с сегментированными балансами и активным банковским
+    профилем, `POST /v1/admin/traders/{id}/ban` и `POST /v1/admin/traders/{id}/unban`.
+  - **DoD:** Мгновенный перевод заблокированного трейдера в оффлайн, запись в аудит-лог.
+  - **Тест:** `test_disputes_and_admin.py::test_admin_traders_management_flow`
+
 ---
 
 ### EPIC-07: Фоновые задачи и Celery Worker/Beat
@@ -555,4 +571,17 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
   - Исправлен `_apps/api/Dockerfile`: заменен несуществующий образ
     `ghcr.io/astral-sh/uv:python3.15-bookworm-slim` на `python:3.15-slim` с копированием бинарников
     `uv` из `ghcr.io/astral-sh/uv:latest` для успешной сборки в CI;
-  - Тестовое покрытие: 94 теста (100% pass в `make test`).
+  - Реализованы эндпоинты онбординга и управления мерчантами в Admin Portal:
+    `POST /v1/admin/merchants` (генерация `pk_` и `sk_`), `GET /v1/admin/merchants`,
+    `GET /v1/admin/merchants/{id}` с балансами леджера, `PATCH /v1/admin/merchants/{id}`
+    (комиссия/активность) и `POST /v1/admin/merchants/{id}/deposit` (прямое пополнение баланса
+    Available USDT через Double-Entry Ledger);
+  - Реализованы эндпоинты онбординга и контроля трейдеров: `POST /v1/admin/traders` (генерация
+    `tk_`), `GET /v1/admin/traders`, `GET /v1/admin/traders/{id}` (сегментированные балансы и банк),
+    а также `POST /v1/admin/traders/{id}/ban` и `POST /v1/admin/traders/{id}/unban` с автоматическим
+    переводом заблокированного трейдера в офлайн;
+  - Добавлены функции безопасной генерации ключей и секретов `generate_api_key` и
+    `generate_api_secret` в `p2p_domain.security`;
+  - Добавлены интеграционные сквозные тесты управления мерчантами и трейдерами
+    (`test_admin_merchants_management_flow`, `test_admin_traders_management_flow`);
+  - Тестовое покрытие: 97 тестов (100% pass в `make test`).

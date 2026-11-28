@@ -8,6 +8,7 @@ from uuid import UUID
 
 from p2p_domain.exceptions import InvalidPayloadError, ResourceNotFoundError
 from p2p_domain.finance import ZERO_USDT, quantize_rub, quantize_usdt
+from p2p_domain.security import generate_api_key, generate_api_secret
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,13 +26,17 @@ from p2p_api.db.models import (
     OwnerType,
     Receipt,
     ReceiptVerificationStatus,
+    Trader,
+    TraderBankAccount,
     WebhookDelivery,
     Withdrawal,
     WithdrawalStatus,
 )
 from p2p_api.db.redis import MAINTENANCE_MODE_KEY, is_maintenance_mode
 from p2p_api.services.audit import record_audit_log
+from p2p_api.services.merchant_portal import get_merchant_balances
 from p2p_api.services.storage import S3ReceiptStorage
+from p2p_api.services.trader import get_trader_balances
 
 
 @dataclass(frozen=True, slots=True)
@@ -338,3 +343,220 @@ async def get_admin_order(
         receipt_url = await storage.get_presigned_receipt_url(receipt.storage_key)
 
     return order, receipt_url
+
+
+async def create_merchant(
+    session: AsyncSession,
+    *,
+    name: str,
+    fee_rate: Decimal,
+    is_active: bool = True,
+) -> tuple[Merchant, str]:
+    """Create a new merchant with generated API credentials and record audit log."""
+    api_key = generate_api_key(prefix="pk")
+    api_secret = generate_api_secret()
+    merchant = Merchant(
+        name=name.strip(),
+        api_key=api_key,
+        api_secret=api_secret,
+        fee_rate=fee_rate,
+        is_active=is_active,
+    )
+    session.add(merchant)
+    await session.flush()
+    await record_audit_log(
+        session,
+        actor_type=OwnerType.PLATFORM.value,
+        actor_id=None,
+        action="admin.merchant_created",
+        merchant_id=merchant.id,
+        payload={
+            "merchant_id": str(merchant.id),
+            "name": merchant.name,
+            "fee_rate": str(merchant.fee_rate),
+        },
+    )
+    await session.commit()
+    await session.refresh(merchant)
+    return merchant, api_secret
+
+
+async def list_merchants(
+    session: AsyncSession,
+    *,
+    is_active: bool | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[Merchant]:
+    """List platform merchants with optional active filter and pagination."""
+    stmt = select(Merchant)
+    if is_active is not None:
+        stmt = stmt.where(Merchant.is_active == is_active)
+    stmt = stmt.order_by(Merchant.created_at.desc()).offset(offset).limit(limit)
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def get_admin_merchant(
+    session: AsyncSession,
+    *,
+    merchant_id: UUID,
+) -> tuple[Merchant, Decimal, Decimal]:
+    """Fetch merchant details along with Available and Frozen USDT balances."""
+    merchant = (
+        await session.execute(select(Merchant).where(Merchant.id == merchant_id))
+    ).scalar_one_or_none()
+    if merchant is None:
+        raise ResourceNotFoundError("Merchant not found")
+    balances = await get_merchant_balances(session, merchant_id=merchant.id)
+    return merchant, balances.available_usdt, balances.frozen_usdt
+
+
+async def update_merchant_status(
+    session: AsyncSession,
+    *,
+    merchant_id: UUID,
+    fee_rate: Decimal | None = None,
+    is_active: bool | None = None,
+) -> Merchant:
+    """Update merchant fee rate and/or active status."""
+    merchant = (
+        await session.execute(
+            select(Merchant).where(Merchant.id == merchant_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if merchant is None:
+        raise ResourceNotFoundError("Merchant not found")
+    payload: dict[str, str | bool] = {}
+    if fee_rate is not None:
+        merchant.fee_rate = fee_rate
+        payload["fee_rate"] = str(fee_rate)
+    if is_active is not None:
+        merchant.is_active = is_active
+        payload["is_active"] = is_active
+    await record_audit_log(
+        session,
+        actor_type=OwnerType.PLATFORM.value,
+        actor_id=None,
+        action="admin.merchant_updated",
+        merchant_id=merchant.id,
+        payload=payload,
+    )
+    await session.commit()
+    await session.refresh(merchant)
+    return merchant
+
+
+async def create_trader(
+    session: AsyncSession,
+    *,
+    name: str,
+    spread_rate: Decimal = Decimal("0.015000"),
+    telegram_chat_id: str | None = None,
+) -> Trader:
+    """Create a new trader with generated API key and record audit log."""
+    api_key = generate_api_key(prefix="tk")
+    trader = Trader(
+        name=name.strip(),
+        api_key=api_key,
+        spread_rate=spread_rate,
+        telegram_chat_id=telegram_chat_id,
+        is_online=False,
+    )
+    session.add(trader)
+    await session.flush()
+    await record_audit_log(
+        session,
+        actor_type=OwnerType.PLATFORM.value,
+        actor_id=None,
+        action="admin.trader_created",
+        trader_id=trader.id,
+        payload={
+            "trader_id": str(trader.id),
+            "name": trader.name,
+            "spread_rate": str(trader.spread_rate),
+        },
+    )
+    await session.commit()
+    await session.refresh(trader)
+    return trader
+
+
+async def list_traders(
+    session: AsyncSession,
+    *,
+    is_online: bool | None = None,
+    is_banned: bool | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[Trader]:
+    """List platform traders with optional filters and pagination."""
+    stmt = select(Trader)
+    if is_online is not None:
+        stmt = stmt.where(Trader.is_online == is_online)
+    if is_banned is not None:
+        stmt = stmt.where(Trader.is_banned == is_banned)
+    stmt = stmt.order_by(Trader.created_at.desc()).offset(offset).limit(limit)
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def get_admin_trader(
+    session: AsyncSession,
+    *,
+    trader_id: UUID,
+) -> tuple[Trader, Decimal, Decimal, Decimal, TraderBankAccount | None]:
+    """Fetch trader details with segmented USDT balances and active bank profile."""
+    trader = (
+        await session.execute(select(Trader).where(Trader.id == trader_id))
+    ).scalar_one_or_none()
+    if trader is None:
+        raise ResourceNotFoundError("Trader not found")
+    balances = await get_trader_balances(session, trader_id=trader.id)
+    bank_account = (
+        await session.execute(
+            select(TraderBankAccount)
+            .where(
+                TraderBankAccount.trader_id == trader.id,
+                TraderBankAccount.is_active.is_(True),
+            )
+            .order_by(TraderBankAccount.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return (
+        trader,
+        balances.available_usdt,
+        balances.frozen_usdt,
+        balances.insurance_usdt,
+        bank_account,
+    )
+
+
+async def update_trader_ban_status(
+    session: AsyncSession,
+    *,
+    trader_id: UUID,
+    is_banned: bool,
+) -> Trader:
+    """Update trader ban status and record platform audit log."""
+    trader = (
+        await session.execute(
+            select(Trader).where(Trader.id == trader_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if trader is None:
+        raise ResourceNotFoundError("Trader not found")
+    trader.is_banned = is_banned
+    if is_banned:
+        trader.is_online = False
+    action = "admin.trader_banned" if is_banned else "admin.trader_unbanned"
+    await record_audit_log(
+        session,
+        actor_type=OwnerType.PLATFORM.value,
+        actor_id=None,
+        action=action,
+        trader_id=trader.id,
+        payload={"trader_id": str(trader.id), "is_banned": is_banned},
+    )
+    await session.commit()
+    await session.refresh(trader)
+    return trader

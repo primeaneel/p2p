@@ -66,10 +66,12 @@ async def get_merchant_balances(
 
 
 def _as_utc(dt: datetime) -> datetime:
+    """Normalize datetime to timezone-aware UTC."""
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
 
 
 def _compute_period_analytics(orders: list[Order], since: datetime) -> PeriodAnalytics:
+    """Compute volume, turnover, and conversion metrics for orders created after given cutoff."""
     window = [o for o in orders if _as_utc(o.created_at) >= since]
     total = len(window)
     paid = [o for o in window if o.status == OrderStatus.PAID.value]
