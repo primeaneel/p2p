@@ -548,4 +548,11 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
   - Добавлены интеграционные тесты подтверждения и отмены выводов средств администратором с
     проверкой баланса леджера (`test_admin_withdrawals_management_flow`) и поиска ордеров
     (`test_admin_orders_lookup_and_registry`);
+  - Интегрированы Prometheus и Grafana в инфраструктурный контур (`infrastructure/`): настроен
+    экспорт метрик OpenTelemetry Collector (`:8889`), скрейпинг временных рядов в `Prometheus`,
+    алертинг по SLA/ошибкам, авто-провижининг дашбордов и источников данных (`Prometheus`,
+    `Elasticsearch`) в `Grafana` (`:3000`);
+  - Исправлен `_apps/api/Dockerfile`: заменен несуществующий образ
+    `ghcr.io/astral-sh/uv:python3.15-bookworm-slim` на `python:3.15-slim` с копированием бинарников
+    `uv` из `ghcr.io/astral-sh/uv:latest` для успешной сборки в CI;
   - Тестовое покрытие: 94 теста (100% pass в `make test`).

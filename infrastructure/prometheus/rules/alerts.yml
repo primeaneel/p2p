@@ -1,0 +1,34 @@
+groups:
+  - name: p2p-platform-alerts
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service target {{ $labels.instance }} is down"
+          description:
+            "Prometheus scrape target {{ $labels.job }} ({{ $labels.instance }}) has been
+            unreachable for more than 1 minute."
+
+      - alert: HighHttpErrorRate
+        expr:
+          (sum(rate(p2p_http_server_duration_count{http_response_status_code=~"5.."}[2m])) /
+          clamp_min(sum(rate(p2p_http_server_duration_count[2m])), 0.001)) * 100 > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP 5xx error rate (>5%)"
+          description: "5xx HTTP responses exceeded 5% of total traffic over the last 2 minutes."
+
+      - alert: HighResponseLatency
+        expr:
+          histogram_quantile(0.95, sum(rate(p2p_http_server_duration_bucket[2m])) by (le)) > 2000
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High P95 latency (>2s)"
+          description: "95th percentile HTTP response duration exceeds 2000ms."
