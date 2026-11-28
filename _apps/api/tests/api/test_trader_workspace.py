@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from conftest import TestEnv, assert_ledger_zero_sum, make_valid_bank_pdf, sign_headers
 from p2p_api.db.models import Dispute, Merchant, Order, OrderStatus, OwnerType, Trader
+from p2p_domain.security import compute_totp
 from sqlalchemy import select
 
 
@@ -591,3 +592,136 @@ def test_trader_order_details_and_deeplink(test_env: TestEnv) -> None:
         headers=other_headers,
     )
     assert unauth_resp.status_code == 404
+
+
+def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
+    trader = Trader(
+        id=uuid4(),
+        name="Trader Withdrawal API Target",
+        api_key="tk_with_api",
+        is_online=True,
+    )
+    test_env.sync_session.add(trader)
+    test_env.sync_session.commit()
+
+    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    trader_headers = {"X-Trader-Key": trader.api_key}
+
+    # Fund trader available balance (300 USDT)
+    dep_resp = test_env.client.post(
+        f"/v1/admin/traders/{trader.id}/deposit",
+        headers=admin_headers,
+        json={
+            "amount_usdt": "300.000000",
+            "account_type": "trader_available",
+            "idempotency_key": "dep-w-trader-api",
+        },
+    )
+    assert dep_resp.status_code == 200
+
+    # 1. Setup 2FA
+    setup_resp = test_env.client.post(
+        "/v1/trader/security/2fa/setup",
+        headers=trader_headers,
+    )
+    assert setup_resp.status_code == 200
+    secret = setup_resp.json()["secret"]
+
+    # 2. Add whitelist address with invalid TOTP -> 403
+    bad_wl_resp = test_env.client.post(
+        "/v1/trader/security/whitelist",
+        headers=trader_headers,
+        json={
+            "address": "TRC20_TARGET_WALLET_ADDR_123",
+            "totp_code": "000000",
+        },
+    )
+    assert bad_wl_resp.status_code == 403
+    assert bad_wl_resp.json()["error"]["code"] == "TWO_FACTOR_INVALID"
+
+    # 3. Add whitelist address with valid TOTP -> 200 OK
+    t0 = datetime.now(UTC)
+    valid_code = compute_totp(secret, timestamp=t0.timestamp())
+    wl_resp = test_env.client.post(
+        "/v1/trader/security/whitelist",
+        headers=trader_headers,
+        json={
+            "address": "TRC20_TARGET_WALLET_ADDR_123",
+            "totp_code": valid_code,
+        },
+    )
+    assert wl_resp.status_code == 200
+    assert wl_resp.json()["whitelist_address"] == "TRC20_TARGET_WALLET_ADDR_123"
+
+    # 4. Immediate withdrawal before 24h whitelist delay -> 403 WHITELIST_LOCKED
+    with_locked_resp = test_env.client.post(
+        "/v1/trader/withdrawals",
+        headers=trader_headers,
+        json={
+            "target_address": "TRC20_TARGET_WALLET_ADDR_123",
+            "amount_usdt": "60.000000",
+            "totp_code": valid_code,
+        },
+    )
+    assert with_locked_resp.status_code == 403
+    assert with_locked_resp.json()["error"]["code"] == "WHITELIST_LOCKED"
+
+    # 5. Fast-forward whitelist unlock in DB to simulate 24h elapsed
+    test_env.sync_session.refresh(trader)
+    trader.whitelist_unlock_at = datetime.now(UTC) - timedelta(hours=1)
+    test_env.sync_session.commit()
+
+    # 6. Below minimum amount (< 50 USDT) -> 422 WITHDRAWAL_POLICY_VIOLATION
+    code_now = compute_totp(secret, timestamp=datetime.now(UTC).timestamp())
+    with_min_resp = test_env.client.post(
+        "/v1/trader/withdrawals",
+        headers=trader_headers,
+        json={
+            "target_address": "TRC20_TARGET_WALLET_ADDR_123",
+            "amount_usdt": "20.000000",
+            "totp_code": code_now,
+        },
+    )
+    assert with_min_resp.status_code == 422
+    assert with_min_resp.json()["error"]["code"] == "WITHDRAWAL_POLICY_VIOLATION"
+
+    # 7. Valid withdrawal (100 USDT) -> 201 Created
+    with_ok_resp = test_env.client.post(
+        "/v1/trader/withdrawals",
+        headers=trader_headers,
+        json={
+            "target_address": "TRC20_TARGET_WALLET_ADDR_123",
+            "amount_usdt": "100.000000",
+            "totp_code": code_now,
+        },
+    )
+    assert with_ok_resp.status_code == 201
+    w_data = with_ok_resp.json()
+    assert w_data["amount_usdt"] == "100.000000"
+    assert w_data["network_fee_usdt"] == "1.500000"
+    assert w_data["status"] == "pending"
+
+    # 8. Second withdrawal within 24 hours (cooldown) -> 422 WITHDRAWAL_POLICY_VIOLATION
+    with_cooldown_resp = test_env.client.post(
+        "/v1/trader/withdrawals",
+        headers=trader_headers,
+        json={
+            "target_address": "TRC20_TARGET_WALLET_ADDR_123",
+            "amount_usdt": "60.000000",
+            "totp_code": code_now,
+        },
+    )
+    assert with_cooldown_resp.status_code == 422
+    assert with_cooldown_resp.json()["error"]["code"] == "WITHDRAWAL_POLICY_VIOLATION"
+
+    # 9. List trader withdrawals -> 200 OK
+    list_resp = test_env.client.get(
+        "/v1/trader/withdrawals",
+        headers=trader_headers,
+    )
+    assert list_resp.status_code == 200
+    rows = list_resp.json()
+    assert len(rows) == 1
+    assert rows[0]["withdrawal_id"] == w_data["withdrawal_id"]
+
+    assert_ledger_zero_sum(test_env.sync_session)

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import TestEnv, assert_ledger_zero_sum, sign_headers
+from conftest import TestEnv, assert_ledger_zero_sum, make_valid_bank_pdf, sign_headers
 from p2p_api.db.models import (
     Dispute,
     Merchant,
@@ -17,8 +18,10 @@ from p2p_api.db.models import (
     Trader,
     WebhookDelivery,
 )
+from p2p_api.services.audit import record_audit_log
 from p2p_api.services.orders import resolve_dispute
 from p2p_domain.enums import DisputeVerdict
+from p2p_domain.exceptions import InvalidOrderStateError
 from sqlalchemy import select
 
 
@@ -349,3 +352,190 @@ def test_merchant_open_dispute_endpoint_notifies_trader(
     )
     assert disp_resp.status_code == 201
     assert disp_resp.json()["status"] == "dispute"
+
+
+@pytest.mark.anyio
+async def test_admin_audit_logs_sanitization(test_env: TestEnv) -> None:
+    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+
+    # Record an audit log entry containing sensitive fields
+    await record_audit_log(
+        test_env.async_session,
+        actor_type="admin",
+        actor_id="audit_tester",
+        action="security.sensitive_test",
+        payload={
+            "api_secret": "top_secret_hmac_key",
+            "card_number": "2202202202202202",
+            "totp_secret": "JBSWY3DPEHPK3PXP",
+            "password": "super_secret_password",
+            "normal_key": "safe_visible_data",
+        },
+    )
+    await test_env.async_session.commit()
+
+    resp = test_env.client.get(
+        "/v1/admin/audit-logs",
+        headers=admin_headers,
+        params={"action": "security.sensitive_test"},
+    )
+    assert resp.status_code == 200
+    entries = resp.json()
+    assert len(entries) >= 1
+    sanitized = entries[0]["payload_sanitized"]
+    assert sanitized["api_secret"] == "[REDACTED]"
+    assert sanitized["card_number"] == "[REDACTED]"
+    assert sanitized["totp_secret"] == "[REDACTED]"
+    assert sanitized["password"] == "[REDACTED]"
+    assert sanitized["normal_key"] == "safe_visible_data"
+
+
+@pytest.mark.anyio
+async def test_resolve_dispute_on_already_paid_order(test_env: TestEnv) -> None:
+    merchant = Merchant(
+        id=uuid4(),
+        name="Merchant Settled Disp",
+        api_key="pk_settled_disp",
+        api_secret="sk_settled_disp",
+        fee_rate=Decimal("0.020000"),
+        is_active=True,
+    )
+    trader = Trader(
+        id=uuid4(),
+        name="Trader Settled Target",
+        api_key="tk_settled_disp",
+        is_online=True,
+    )
+    test_env.sync_session.add_all([merchant, trader])
+    test_env.sync_session.commit()
+
+    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    trader_headers = {"X-Trader-Key": trader.api_key}
+
+    # Deposit funds to trader and add bank account
+    test_env.client.post(
+        f"/v1/admin/traders/{trader.id}/deposit",
+        headers=admin_headers,
+        json={
+            "amount_usdt": "300.000000",
+            "account_type": "trader_available",
+            "idempotency_key": "dep-settled-disp-1",
+        },
+    )
+    test_env.client.post(
+        "/v1/trader/banks",
+        headers=trader_headers,
+        json={
+            "bank_name": "Sber",
+            "account_label": "*9988",
+            "daily_limit_rub": "100000.00",
+        },
+    )
+
+    # 1. Create order 1, accept, and submit valid receipt -> PAID (settlement executed)
+    body1 = json.dumps(
+        {
+            "merchant_order_id": "m-settled-ord-1",
+            "amount_rub": "3000.00",
+            "qr_payload": "https://qr.nspk.ru/AD1000SETTLED1?sum=300000",
+            "webhook_url": "https://merchant.example/wh",
+        }
+    ).encode("utf-8")
+    ord1_id = test_env.client.post(
+        "/v1/orders/create",
+        content=body1,
+        headers=sign_headers(merchant.api_key, merchant.api_secret, body1),
+    ).json()["order_id"]
+
+    test_env.client.post(f"/v1/trader/orders/{ord1_id}/accept", headers=trader_headers)
+    pdf1 = make_valid_bank_pdf(
+        amount_str="3000.00", paid_at=datetime.now(UTC) + timedelta(minutes=1)
+    )
+    receipt_resp1 = test_env.client.post(
+        f"/v1/trader/orders/{ord1_id}/receipt",
+        headers=trader_headers,
+        files={"file": ("receipt.pdf", pdf1, "application/pdf")},
+    )
+    assert receipt_resp1.status_code == 200
+    assert receipt_resp1.json()["order_status"] == "paid"
+
+    # Merchant opens dispute on the already-paid order
+    disp_body1 = json.dumps(
+        {"reason": "Payment not visible in bank app", "comment": "Order was settled"}
+    ).encode("utf-8")
+    disp_resp1 = test_env.client.post(
+        f"/v1/orders/{ord1_id}/dispute",
+        content=disp_body1,
+        headers=sign_headers(merchant.api_key, merchant.api_secret, disp_body1),
+    )
+    assert disp_resp1.status_code == 201
+    assert disp_resp1.json()["status"] == "dispute"
+
+    # Attempting RESOLVED_FAILED on an already-settled order must fail
+    with pytest.raises(InvalidOrderStateError):
+        await resolve_dispute(
+            test_env.async_session,
+            order_id=UUID(ord1_id),
+            verdict=DisputeVerdict.RESOLVED_FAILED,
+        )
+
+    # Admin resolves dispute with RESOLVED_PAID: should restore paid status without duplicate debit
+    resolved_paid = await resolve_dispute(
+        test_env.async_session,
+        order_id=UUID(ord1_id),
+        verdict=DisputeVerdict.RESOLVED_PAID,
+    )
+    assert resolved_paid.status == OrderStatus.PAID.value
+    assert_ledger_zero_sum(test_env.sync_session)
+
+    # 2. Create order 2, accept, and submit valid receipt -> PAID
+    body2 = json.dumps(
+        {
+            "merchant_order_id": "m-settled-ord-2",
+            "amount_rub": "4000.00",
+            "qr_payload": "https://qr.nspk.ru/AD1000SETTLED2?sum=400000",
+            "webhook_url": "https://merchant.example/wh",
+        }
+    ).encode("utf-8")
+    ord2_id = test_env.client.post(
+        "/v1/orders/create",
+        content=body2,
+        headers=sign_headers(merchant.api_key, merchant.api_secret, body2),
+    ).json()["order_id"]
+
+    test_env.client.post(f"/v1/trader/orders/{ord2_id}/accept", headers=trader_headers)
+    pdf2 = make_valid_bank_pdf(
+        amount_str="4000.00", paid_at=datetime.now(UTC) + timedelta(minutes=1)
+    )
+    receipt_resp2 = test_env.client.post(
+        f"/v1/trader/orders/{ord2_id}/receipt",
+        headers=trader_headers,
+        files={"file": ("receipt.pdf", pdf2, "application/pdf")},
+    )
+    assert receipt_resp2.status_code == 200
+    assert receipt_resp2.json()["order_status"] == "paid"
+
+    # Merchant disputes order 2
+    disp_body2 = json.dumps(
+        {"reason": "Trader uploaded fraudulent receipt", "comment": "Fraud confirmed"}
+    ).encode("utf-8")
+    disp_resp2 = test_env.client.post(
+        f"/v1/orders/{ord2_id}/dispute",
+        content=disp_body2,
+        headers=sign_headers(merchant.api_key, merchant.api_secret, disp_body2),
+    )
+    assert disp_resp2.status_code == 201
+
+    # Admin rules RESOLVED_PENALTY on the already-settled order:
+    # Trader spread is clawed back, penalty fine is debited, trader banned & offlined
+    resolved_penalty = await resolve_dispute(
+        test_env.async_session,
+        order_id=UUID(ord2_id),
+        verdict=DisputeVerdict.RESOLVED_PENALTY,
+        penalty_usdt=Decimal("15.000000"),
+    )
+    assert resolved_penalty.status == OrderStatus.PAID.value
+    test_env.sync_session.refresh(trader)
+    assert trader.is_banned is True
+    assert trader.is_online is False
+    assert_ledger_zero_sum(test_env.sync_session)

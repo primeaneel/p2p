@@ -20,12 +20,18 @@ SENSITIVE_KEYS = frozenset(
     {
         "x-api-key",
         "x-signature",
+        "api_key",
         "api_secret",
         "secret",
         "totp_secret",
         "private_key",
         "password",
         "authorization",
+        "card_number",
+        "card",
+        "pan",
+        "cvv",
+        "token",
     }
 )
 
@@ -37,7 +43,8 @@ def sanitize_payload(data: Any) -> Any:
         for key, value in data.items():
             key_lower = str(key).lower()
             if key_lower in SENSITIVE_KEYS or any(
-                marker in key_lower for marker in ("secret", "password", "private_key")
+                marker in key_lower
+                for marker in ("secret", "password", "private_key", "card", "token")
             ):
                 sanitized[str(key)] = "[REDACTED]"
             else:

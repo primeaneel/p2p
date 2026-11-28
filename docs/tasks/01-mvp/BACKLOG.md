@@ -26,7 +26,7 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
 | **Выполнено (Done)**       | 60 (100%)                     | Все модульные и интеграционные тесты проходят           |
 | **В работе (In Progress)** | 0                             | —                                                       |
 | **Бэклог V2/V3 (Future)**  | 14                            | Зафиксировано для следующих итераций                    |
-| **Тестовое покрытие**      | 85 тестов (100% pass)         | Unit, API, Service, Tasks, State Machine, Security      |
+| **Тестовое покрытие**      | 93 теста (100% pass)          | Unit, API, Service, Tasks, State Machine, Security      |
 
 ```text
 [MVP Completion] [████████████████████████████████████████] 100% (60/60)
@@ -270,7 +270,8 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
 - [x] **TRADER-11 (P0): Вывод профита в USDT с 2FA и кулдауном 24ч**
   - **Описание:** `POST /v1/trader/withdrawals` с контролем 24-часового кулдауна для Starter.
   - **DoD:** Отказ при нарушении частоты выводов или неподтвержденном белом адресе.
-  - **Тест:** `test_trader_workspace.py::test_trader_withdrawal_cooldown`
+  - **Тест:** `test_trader_workspace.py::test_trader_withdrawal_api_flow`,
+    `test_merchant_portal.py::test_owner_withdrawals_totp_whitelist_and_cooldown`
 
 ---
 
@@ -293,7 +294,8 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
   - **Описание:** `POST /v1/admin/disputes/{id}/resolve` со статусом `paid`, выплатой спреда и
     пересчетом по худшему курсу при просрочке.
   - **DoD:** Защита мерчанта от проскальзывания курса; корректные бухгалтерские проводки.
-  - **Тест:** `test_disputes_and_admin.py::test_resolve_dispute_paid_with_slippage`
+  - **Тест:** `test_disputes_and_admin.py::test_resolve_dispute_paid_with_slippage`,
+    `test_disputes_and_admin.py::test_resolve_dispute_on_already_paid_order`
 
 - [x] **ADMIN-04 (P0): Вердикт `Resolved_Failed` (Оплата не прошла)**
   - **Описание:** `POST /v1/admin/disputes/{id}/resolve` со статусом `canceled` и возвратом Frozen
@@ -305,7 +307,8 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
   - **Описание:** Принудительное списание Frozen в пользу мерчанта, штраф из Available/Insurance и
     бан трейдера.
   - **DoD:** Статус ордера `paid`, спред трейдеру не начисляется, аккаунт блокируется.
-  - **Тест:** `test_disputes_and_admin.py::test_resolve_dispute_penalty`
+  - **Тест:** `test_disputes_and_admin.py::test_resolve_dispute_penalty`,
+    `test_disputes_and_admin.py::test_resolve_dispute_on_already_paid_order`
 
 - [x] **ADMIN-06 (P1): Управление режимом обслуживания платформы**
   - **Описание:** `POST /v1/admin/maintenance` для включения/выключения рубильника в Redis.
@@ -321,7 +324,8 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
   - **Описание:** Просмотр действий администраторов, системы и финансовых операций с маскированием
     секретов.
   - **DoD:** Защита конфиденциальных данных (`[REDACTED]`).
-  - **Тест:** `test_disputes_and_admin.py::test_admin_audit_logs_sanitization`
+  - **Тест:** `test_disputes_and_admin.py::test_admin_audit_logs_sanitization`,
+    `test_logging_and_redaction.py::test_sensitive_data_redaction`
 
 ---
 
@@ -474,7 +478,7 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
   - **Описание:** Разделение тестов по пакетам и слоям (`tests/api/`, `tests/services/`,
     `tests/tasks/`, `domain/tests/`).
   - **DoD:** Время прогона полного сьюта < 2 секунд.
-  - **Тест:** 85 пройденных тестов в `make test`.
+  - **Тест:** 93 пройденных теста в `make test`.
 
 - [x] **QA-04 (P0): CI Конвейер GitHub Actions (`.github/workflows/ci.yml`)**
   - **Описание:** Автоматический запуск линтеров, тайпчека, тестов, commitlint, проверки миграций
@@ -526,4 +530,18 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
     (`POST /v1/trader/shift`);
   - Реализован автоматический откат зарезервированного суточного банковского оборота трейдера
     (`daily_used_rub`) при вердикте арбитража `Resolved_Failed`;
-  - Расширено тестовое покрытие: 85 тестов (100% pass в `make test`).
+  - Реализован генератор кода и схемы OpenAPI (`p2p_api.codegen`): автоматический экспорт
+    `openapi.json` (OpenAPI 3.1 со схемами авторизации и тегами), генерация TypeScript типов
+    (`types.ts`) и типизированного асинхронного Python-клиента (`client.py`);
+  - Добавлены команды `make codegen` и `pnpm run codegen`, а также поддержка флага `--check` для
+    контроля дрифта схемы в CI;
+  - Реализовано безопасное разрешение споров по ранее финализированным (оплаченным) ордерам
+    (`resolve_dispute`): исключение повторного списания эскроу при `Resolved_Paid`, возврат
+    начисленного спреда трейдера в пользу платформы при `Resolved_Penalty` и запрет некорректного
+    `Resolved_Failed`;
+  - Расширено маскирование чувствительных данных в `p2p_observability.logging` (номера банковских
+    карт `card_number`, `card`, `pan`, `cvv`, `token`);
+  - Добавлены интеграционные тесты маскирования журнала аудита `GET /v1/admin/audit-logs`,
+    разрешения споров по оплаченным заявкам и сквозного API-сценария вывода средств трейдером
+    (`test_trader_withdrawal_api_flow`);
+  - Расширено тестовое покрытие: 93 теста (100% pass в `make test`).
