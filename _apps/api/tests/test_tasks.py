@@ -14,18 +14,23 @@ import pytest
 from p2p_api.core.config import Settings
 from p2p_api.db.base import Base
 from p2p_api.db.models import (
+    Account,
+    AccountType,
     AuditLog,
     Dispute,
     Merchant,
     Order,
     OrderStatus,
+    OwnerType,
     Trader,
     TraderBankAccount,
     TraderCancellation,
     WebhookDelivery,
 )
+from p2p_api.tasks.celery_app import check_celery_broker_health
 from p2p_api.tasks.maintenance import (
     cleanup_old_cancellations,
+    offline_depleted_traders,
     refresh_exchange_rate_cache,
     refresh_rate_cache_task,
     reset_daily_bank_limits,
@@ -38,6 +43,7 @@ from p2p_api.tasks.notifications import (
     enqueue_telegram_notification,
 )
 from p2p_api.tasks.timers import (
+    _check_unresolved_dispute_slas,
     _expire_unclaimed_created_orders,
     _handle_awaiting_receipt_timeouts,
     _handle_expired_processing_orders,
@@ -48,6 +54,8 @@ from p2p_api.tasks.timers import (
 from p2p_api.tasks.webhooks import (
     deliver_order_webhook,
     enqueue_order_webhook,
+    redeliver_order_webhook_async,
+    redeliver_order_webhook_task,
 )
 from pytest_mock import MockerFixture
 from sqlalchemy import create_engine, select
@@ -650,3 +658,169 @@ def test_enqueue_telegram_notification(mocker: MockerFixture) -> None:
     mock_delay = mocker.patch.object(dispatch_telegram_notification, "delay")
     enqueue_telegram_notification(chat_id="12345", text="Alert")
     mock_delay.assert_called_once_with(chat_id="12345", text="Alert")
+
+
+@pytest.mark.anyio
+async def test_offline_depleted_traders(
+    test_db: tuple[_AsyncSessionAdapter, _SessionFactoryAdapter],
+    mocker: MockerFixture,
+) -> None:
+    session, _ = test_db
+    mocker.patch("p2p_api.tasks.maintenance.enqueue_telegram_notification")
+
+    trader_low = Trader(
+        id=uuid4(),
+        name="T-Low",
+        api_key="t-low-key",
+        is_online=True,
+        telegram_chat_id="tg-low",
+    )
+    acc_low = Account(
+        id=uuid4(),
+        account_type=AccountType.TRADER_AVAILABLE.value,
+        owner_type=OwnerType.TRADER.value,
+        owner_id=trader_low.id,
+        owner_key=f"trader:{trader_low.id}:available",
+        balance_usdt=Decimal("5.000000"),
+    )
+
+    trader_ok = Trader(
+        id=uuid4(),
+        name="T-Ok",
+        api_key="t-ok-key",
+        is_online=True,
+        telegram_chat_id="tg-ok",
+    )
+    acc_ok = Account(
+        id=uuid4(),
+        account_type=AccountType.TRADER_AVAILABLE.value,
+        owner_type=OwnerType.TRADER.value,
+        owner_id=trader_ok.id,
+        owner_key=f"trader:{trader_ok.id}:available",
+        balance_usdt=Decimal("50.000000"),
+    )
+
+    session.add(trader_low)
+    session.add(acc_low)
+    session.add(trader_ok)
+    session.add(acc_ok)
+    await session.commit()
+
+    offlined = await offline_depleted_traders(
+        session,
+        min_balance_usdt=Decimal("15.000000"),  # type: ignore[arg-type]
+    )
+    assert offlined == 1
+
+    t_low = (
+        await session.execute(select(Trader).where(Trader.id == trader_low.id))
+    ).scalar_one()
+    assert t_low.is_online is False
+
+    t_ok = (
+        await session.execute(select(Trader).where(Trader.id == trader_ok.id))
+    ).scalar_one()
+    assert t_ok.is_online is True
+
+
+@pytest.mark.anyio
+async def test_check_unresolved_dispute_slas(
+    test_db: tuple[_AsyncSessionAdapter, _SessionFactoryAdapter],
+) -> None:
+    session, _ = test_db
+    now = datetime(2026, 11, 28, 12, 0, 0, tzinfo=UTC)
+    merchant = Merchant(
+        id=uuid4(), name="M-Disp", api_key="m-disp", api_secret="m-disp-sec"
+    )
+    session.add(merchant)
+    await session.commit()
+
+    order_1 = _make_order(
+        merchant_id=merchant.id,
+        merchant_order_id="m-disp-sla-1",
+        expires_at=now + timedelta(minutes=10),
+    )
+    order_2 = _make_order(
+        merchant_id=merchant.id,
+        merchant_order_id="m-disp-sla-2",
+        expires_at=now + timedelta(minutes=10),
+    )
+    session.add(order_1)
+    session.add(order_2)
+    await session.commit()
+
+    dispute_old = Dispute(
+        id=uuid4(),
+        order_id=order_1.id,
+        opened_by="merchant",
+        reason="No funds",
+        created_at=now - timedelta(hours=26),
+    )
+    dispute_new = Dispute(
+        id=uuid4(),
+        order_id=order_2.id,
+        opened_by="merchant",
+        reason="Wait funds",
+        created_at=now - timedelta(hours=2),
+    )
+    session.add(dispute_old)
+    session.add(dispute_new)
+    await session.commit()
+
+    stale_count = await _check_unresolved_dispute_slas(
+        session,
+        now=now,
+        sla_hours=24,  # type: ignore[arg-type]
+    )
+    assert stale_count == 1
+
+
+@pytest.mark.anyio
+async def test_redeliver_order_webhook(
+    test_db: tuple[_AsyncSessionAdapter, _SessionFactoryAdapter],
+    mocker: MockerFixture,
+) -> None:
+    session, factory = test_db
+    mocker.patch("p2p_api.tasks.webhooks.get_session_factory", return_value=factory)
+    mock_delay = mocker.patch.object(deliver_order_webhook, "delay")
+
+    merchant = Merchant(
+        id=uuid4(), name="M-Redeliver", api_key="m-redel", api_secret="m-redel-sec"
+    )
+    session.add(merchant)
+    await session.commit()
+
+    order = _make_order(
+        merchant_id=merchant.id,
+        merchant_order_id="m-redel-1",
+        status=OrderStatus.PAID.value,
+        expires_at=datetime.now(UTC) + timedelta(minutes=10),
+    )
+    session.add(order)
+    await session.commit()
+
+    settings = Settings()
+    success = await redeliver_order_webhook_async(
+        session,
+        settings=settings,
+        order_id=order.id,  # type: ignore[arg-type]
+    )
+    assert success is True
+    assert mock_delay.call_count == 1
+
+    # Test Celery task wrapper
+    task_success = redeliver_order_webhook_task(str(order.id))
+    assert task_success is True
+    assert mock_delay.call_count == 2
+
+
+def test_check_celery_broker_health(mocker: MockerFixture) -> None:
+    mock_conn = mocker.MagicMock()
+    mock_conn.__enter__.return_value = mock_conn
+    mock_app = mocker.MagicMock()
+    mock_app.connection_for_read.return_value = mock_conn
+
+    assert check_celery_broker_health(mock_app) is True
+
+    mock_app.connection_for_read.side_effect = RuntimeError("broker unreachable")
+    assert check_celery_broker_health(mock_app) is False

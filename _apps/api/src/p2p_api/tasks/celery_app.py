@@ -27,6 +27,17 @@ def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
 
 
+def check_celery_broker_health(app: Celery | None = None) -> bool:
+    """Verify that the Celery broker connection can be acquired."""
+    active_app = app or celery_app
+    try:
+        with active_app.connection_for_read() as conn:
+            conn.ensure_connection(max_retries=1)
+            return True
+    except Exception:
+        return False
+
+
 settings = get_settings()
 
 celery_app = Celery(
@@ -49,6 +60,13 @@ celery_app.conf.update(
     enable_utc=True,
     task_acks_late=True,
     worker_prefetch_multiplier=1,
+    task_default_queue="default",
+    task_routes={
+        "p2p_api.tasks.webhooks.*": {"queue": "webhooks"},
+        "p2p_api.tasks.notifications.*": {"queue": "notifications"},
+        "p2p_api.tasks.timers.*": {"queue": "timers"},
+        "p2p_api.tasks.maintenance.*": {"queue": "maintenance"},
+    },
     beat_schedule={
         "process-order-timers-every-15s": {
             "task": "p2p_api.tasks.timers.process_order_timers",

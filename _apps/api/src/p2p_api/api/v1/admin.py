@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, Query, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 from p2p_domain.enums import OwnerType
 
 from p2p_api.api.deps import AuthAdminDep, DbSessionDep, RedisDep, SettingsDep
@@ -53,6 +53,7 @@ from p2p_api.services.orders import (
     dispatch_order_status_webhook,
     resolve_dispute,
 )
+from p2p_api.tasks.webhooks import redeliver_order_webhook_async
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
@@ -252,6 +253,25 @@ async def resolve_order_dispute(
     )
     await dispatch_order_status_webhook(session, settings=settings, order=order)
     return to_trader_order_summary(order)
+
+
+@router.post("/orders/{order_id}/webhooks/redeliver")
+async def admin_redeliver_order_webhook(
+    order_id: UUID,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+) -> dict[str, Any]:
+    """Manually re-trigger merchant webhook delivery for an order ([MVP] §7.1)."""
+    success = await redeliver_order_webhook_async(
+        session, settings=settings, order_id=order_id
+    )
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found for webhook redelivery",
+        )
+    return {"order_id": str(order_id), "redelivered": True}
 
 
 @router.post("/withdrawals/{withdrawal_id}/confirm", response_model=WithdrawalResponse)

@@ -12,12 +12,20 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from p2p_api.core.config import Settings, get_settings
-from p2p_api.db.models import OwnerType, Trader, TraderBankAccount, TraderCancellation
+from p2p_api.db.models import (
+    Account,
+    AccountType,
+    OwnerType,
+    Trader,
+    TraderBankAccount,
+    TraderCancellation,
+)
 from p2p_api.db.redis import get_redis_client
 from p2p_api.db.session import get_session_factory
 from p2p_api.services.audit import record_audit_log
 from p2p_api.services.rate_provider import RateProvider
 from p2p_api.tasks.celery_app import celery_app, run_async
+from p2p_api.tasks.notifications import enqueue_telegram_notification
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +92,55 @@ async def cleanup_old_cancellations(
     return int(rowcount or 0)
 
 
+async def offline_depleted_traders(
+    session: AsyncSession, *, min_balance_usdt: Decimal
+) -> int:
+    """Auto-offline active online traders whose TRADER_AVAILABLE balance is below min_balance_usdt ([MVP] §4.1)."""
+    stmt = (
+        select(Trader, Account.balance_usdt)
+        .outerjoin(
+            Account,
+            (Account.owner_id == Trader.id)
+            & (Account.account_type == AccountType.TRADER_AVAILABLE.value),
+        )
+        .where(
+            Trader.is_online.is_(True),
+            (Account.balance_usdt.is_(None))
+            | (Account.balance_usdt < min_balance_usdt),
+        )
+        .limit(100)
+    )
+    rows = list((await session.execute(stmt)).all())
+    for trader, balance in rows:
+        trader.is_online = False
+        await record_audit_log(
+            session,
+            actor_type=OwnerType.SYSTEM.value,
+            actor_id=None,
+            action="trader.auto_offline",
+            trader_id=trader.id,
+            payload={
+                "reason": "balance_below_minimum",
+                "available_usdt": str(balance) if balance is not None else "0.000000",
+                "threshold_usdt": str(min_balance_usdt),
+            },
+        )
+    if rows:
+        await session.commit()
+        for trader, balance in rows:
+            if trader.telegram_chat_id:
+                bal_str = f"{balance:.2f}" if balance is not None else "0.00"
+                enqueue_telegram_notification(
+                    chat_id=trader.telegram_chat_id,
+                    text=(
+                        f"Смена завершена автоматически: доступный баланс "
+                        f"({bal_str} USDT) ниже минимального порога "
+                        f"({min_balance_usdt:.2f} USDT)."
+                    ),
+                )
+    return len(rows)
+
+
 async def refresh_exchange_rate_cache(
     *,
     settings: Settings | None = None,
@@ -113,16 +170,21 @@ async def refresh_exchange_rate_cache(
 async def run_maintenance_cycle() -> dict[str, Any]:
     """Execute full periodic platform maintenance cycle."""
     now = datetime.now(UTC)
+    settings = get_settings()
     session_factory = get_session_factory()
     async with session_factory() as session:
         daily_limits_reset = await reset_daily_bank_limits(session, now=now)
         insurance_unlocked = await unlock_expired_insurance_deposits(session, now=now)
         cancellations_cleaned = await cleanup_old_cancellations(session, now=now)
+        depleted_traders_offlined = await offline_depleted_traders(
+            session, min_balance_usdt=settings.trader_min_available_usdt
+        )
 
     return {
         "daily_limits_reset": daily_limits_reset,
         "insurance_unlocked": insurance_unlocked,
         "cancellations_cleaned": cancellations_cleaned,
+        "depleted_traders_offlined": depleted_traders_offlined,
     }
 
 

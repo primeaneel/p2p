@@ -12,11 +12,13 @@ from uuid import UUID, uuid4
 import httpx
 from p2p_domain.security import compute_hmac_sha256
 from p2p_observability.logging import bind_log_context, clear_log_context
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from p2p_api.core.config import get_settings
-from p2p_api.db.models import WebhookDelivery
+from p2p_api.core.config import Settings, get_settings
+from p2p_api.db.models import Order, WebhookDelivery
 from p2p_api.db.session import get_session_factory
-from p2p_api.tasks.celery_app import celery_app
+from p2p_api.tasks.celery_app import celery_app, run_async
 
 logger = logging.getLogger(__name__)
 
@@ -236,3 +238,36 @@ def enqueue_order_webhook(
             "Failed to enqueue webhook task to Celery broker",
             extra={"extra_fields": {"order_id": order_id, "error": str(exc)}},
         )
+
+
+async def redeliver_order_webhook_async(
+    session: AsyncSession,
+    *,
+    settings: Settings,
+    order_id: UUID,
+) -> bool:
+    """Fetch order, build fresh webhook payload and enqueue delivery attempt ([MVP] §7.1)."""
+    order = (
+        await session.execute(select(Order).where(Order.id == order_id))
+    ).scalar_one_or_none()
+    if not order:
+        return False
+    from p2p_api.services.orders import dispatch_order_status_webhook
+
+    await dispatch_order_status_webhook(session, settings=settings, order=order)
+    return True
+
+
+@celery_app.task(name="p2p_api.tasks.webhooks.redeliver_order_webhook_task")
+def redeliver_order_webhook_task(order_id_str: str) -> bool:
+    """Celery task to re-dispatch a webhook for an order."""
+    parsed_id = UUID(order_id_str)
+    settings = get_settings()
+
+    async def _run() -> bool:
+        async with get_session_factory()() as session:
+            return await redeliver_order_webhook_async(
+                session, settings=settings, order_id=parsed_id
+            )
+
+    return bool(run_async(_run()))

@@ -185,8 +185,36 @@ async def _handle_on_hold_timeouts(session: AsyncSession, *, now: datetime) -> i
     return len(escalated_orders)
 
 
+async def _check_unresolved_dispute_slas(
+    session: AsyncSession, *, now: datetime, sla_hours: int = 24
+) -> int:
+    """Detect open disputes exceeding arbitration SLA (24h) and log alert."""
+    cutoff = now - timedelta(hours=sla_hours)
+    stmt = (
+        select(Dispute)
+        .where(
+            Dispute.resolved_at.is_(None),
+            Dispute.created_at <= cutoff,
+        )
+        .limit(100)
+    )
+    stale_disputes = list((await session.execute(stmt)).scalars().all())
+    for dispute in stale_disputes:
+        logger.warning(
+            "Dispute arbitration SLA exceeded",
+            extra={
+                "extra_fields": {
+                    "dispute_id": str(dispute.id),
+                    "order_id": str(dispute.order_id),
+                    "opened_at": dispute.created_at.isoformat(),
+                }
+            },
+        )
+    return len(stale_disputes)
+
+
 async def run_order_timers_cycle() -> dict[str, int]:
-    """Execute one timer sweep across created, processing, awaiting_receipt, and on_hold."""
+    """Execute one timer sweep across created, processing, awaiting_receipt, on_hold, and dispute SLAs."""
     now = datetime.now(UTC)
     session_factory = get_session_factory()
     async with session_factory() as session:
@@ -194,12 +222,14 @@ async def run_order_timers_cycle() -> dict[str, int]:
         handled_processing = await _handle_expired_processing_orders(session, now=now)
         moved_on_hold = await _handle_awaiting_receipt_timeouts(session, now=now)
         escalated_disputes = await _handle_on_hold_timeouts(session, now=now)
+        stale_disputes = await _check_unresolved_dispute_slas(session, now=now)
 
     return {
         "expired_created": expired_created,
         "handled_processing": handled_processing,
         "moved_on_hold": moved_on_hold,
         "escalated_disputes": escalated_disputes,
+        "stale_disputes": stale_disputes,
     }
 
 

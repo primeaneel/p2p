@@ -164,6 +164,10 @@ def _create_test_env(mocker: MockerFixture):
         "p2p_api.services.orders.enqueue_order_webhook",
         side_effect=_capture_webhook,
     )
+    mocker.patch(
+        "p2p_api.tasks.webhooks.enqueue_order_webhook",
+        side_effect=_capture_webhook,
+    )
 
     async def _fake_upload_receipt(
         _self: Any,
@@ -758,6 +762,13 @@ async def test_withdrawals_2fa_whitelist_and_dispute_verdicts(
         assert len(detail_resp.json()["webhook_deliveries"]) == 1
         assert detail_resp.json()["webhook_deliveries"][0]["event_id"] == "evt-split-1"
         assert detail_resp.json()["webhook_deliveries"][0]["is_success"] is True
+
+        redeliver_resp = client.post(
+            f"/v1/admin/orders/{order_id}/webhooks/redeliver",
+            headers={"X-Admin-Key": "adm_test_secret"},
+        )
+        assert redeliver_resp.status_code == 200
+        assert redeliver_resp.json()["redelivered"] is True
 
     resolved = await resolve_dispute(
         async_session,

@@ -8,16 +8,21 @@ from p2p_api.tasks.celery_app import celery_app
 
 __all__ = [
     "celery_app",
+    "check_celery_broker_health",
     "cleanup_old_cancellations",
     "deliver_order_webhook",
     "dispatch_telegram_notification",
     "enqueue_order_webhook",
     "enqueue_telegram_notification",
+    "offline_depleted_traders",
     "process_order_timers",
     "record_webhook_delivery",
+    "redeliver_order_webhook_async",
+    "redeliver_order_webhook_task",
     "refresh_exchange_rate_cache",
     "refresh_rate_cache_task",
     "reset_daily_bank_limits",
+    "run_async",
     "run_maintenance_cycle",
     "run_maintenance_task",
     "run_order_timers_cycle",
@@ -26,8 +31,13 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
+    if name in {"celery_app", "check_celery_broker_health", "run_async"}:
+        import p2p_api.tasks.celery_app as c
+
+        return getattr(c, name)
     if name in {
         "cleanup_old_cancellations",
+        "offline_depleted_traders",
         "refresh_exchange_rate_cache",
         "refresh_rate_cache_task",
         "reset_daily_bank_limits",
@@ -50,6 +60,8 @@ def __getattr__(name: str) -> Any:
         "deliver_order_webhook",
         "enqueue_order_webhook",
         "record_webhook_delivery",
+        "redeliver_order_webhook_async",
+        "redeliver_order_webhook_task",
     }:
         import p2p_api.tasks.webhooks as w
 
