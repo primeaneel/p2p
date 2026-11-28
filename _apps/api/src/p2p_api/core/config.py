@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     whitelist_unlock_delay_hours: int = 24
     insurance_lock_days: int = 5
 
+    # Telegram notifications ([MVP] §4.2)
+    telegram_bot_token: str | None = None
+    telegram_api_url: str = "http://localhost:8088/v1/telegram"
+
     # Webhooks & S3/MinIO receipt storage
     webhook_timeout_seconds: float = 5.0
     s3_endpoint_url: str = "http://localhost:9000"

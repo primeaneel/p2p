@@ -21,6 +21,7 @@ from p2p_api.api.schemas import (
     TraderOrderSummaryResponse,
     TraderProfileResponse,
     TraderShiftRequest,
+    TraderTelegramLinkRequest,
     WhitelistAddressRequest,
     WhitelistAddressResponse,
     WithdrawalCreateRequest,
@@ -53,6 +54,7 @@ from p2p_api.services.trader import (
     list_trader_bank_accounts,
     list_trader_orders,
     set_trader_shift,
+    update_trader_telegram,
     upsert_trader_bank_account,
 )
 
@@ -79,6 +81,7 @@ async def get_trader_profile(
         frozen_usdt=f"{balances.frozen_usdt:.6f}",
         insurance_usdt=f"{balances.insurance_usdt:.6f}",
         insurance_locked_until=trader.insurance_locked_until,
+        telegram_chat_id=trader.telegram_chat_id,
     )
 
 
@@ -112,6 +115,35 @@ async def toggle_trader_shift(
         frozen_usdt=f"{balances.frozen_usdt:.6f}",
         insurance_usdt=f"{balances.insurance_usdt:.6f}",
         insurance_locked_until=updated.insurance_locked_until,
+        telegram_chat_id=updated.telegram_chat_id,
+    )
+
+
+@router.post("/telegram", response_model=TraderProfileResponse)
+async def link_trader_telegram(
+    payload: TraderTelegramLinkRequest,
+    trader: AuthTraderDep,
+    session: DbSessionDep,
+) -> TraderProfileResponse:
+    """Link or unlink Telegram chat ID for order push notifications ([MVP] §4.2)."""
+    updated = await update_trader_telegram(
+        session, trader_id=trader.id, telegram_chat_id=payload.telegram_chat_id
+    )
+    balances = await get_trader_balances(session, trader_id=updated.id)
+    return TraderProfileResponse(
+        trader_id=updated.id,
+        name=updated.name,
+        is_online=updated.is_online,
+        is_banned=updated.is_banned,
+        spread_rate=f"{updated.spread_rate:.6f}",
+        consecutive_skips=updated.consecutive_skips,
+        min_order_rub=f"{updated.min_order_rub:.2f}",
+        max_order_rub=f"{updated.max_order_rub:.2f}",
+        available_usdt=f"{balances.available_usdt:.6f}",
+        frozen_usdt=f"{balances.frozen_usdt:.6f}",
+        insurance_usdt=f"{balances.insurance_usdt:.6f}",
+        insurance_locked_until=updated.insurance_locked_until,
+        telegram_chat_id=updated.telegram_chat_id,
     )
 
 

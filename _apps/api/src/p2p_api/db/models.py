@@ -85,6 +85,7 @@ class Merchant(TimestampMixin, Base):
     whitelist_unlock_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    telegram_chat_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class Trader(TimestampMixin, Base):
@@ -117,6 +118,7 @@ class Trader(TimestampMixin, Base):
     whitelist_unlock_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    telegram_chat_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class TraderBankAccount(TimestampMixin, Base):
@@ -414,6 +416,33 @@ class AuditLog(Base):
     payload_sanitized: Mapped[dict[str, Any]] = mapped_column(
         JSONB_VARIANT, default=dict, nullable=False
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class WebhookDelivery(Base):
+    """Tracks asynchronous webhook delivery attempts for merchant order status events ([MVP] §7.1)."""
+
+    __tablename__ = "webhook_deliveries"
+    __table_args__ = (
+        Index("ix_webhook_deliveries_order_created", "order_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    order_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("orders.id"), nullable=False
+    )
+    event_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    webhook_url: Mapped[str] = mapped_column(String(1024), nullable=False)
+    response_status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    is_success: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )

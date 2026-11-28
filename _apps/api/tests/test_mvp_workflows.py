@@ -25,6 +25,7 @@ from p2p_api.db.models import (
     OrderStatus,
     OwnerType,
     Trader,
+    WebhookDelivery,
 )
 from p2p_api.db.session import get_db_session
 from p2p_api.main import create_app
@@ -201,7 +202,32 @@ def _create_test_env(mocker: MockerFixture):
         new=_fake_presign,
     )
 
-    return app, async_session, sync_session, fake_redis, settings, webhooks_sent
+    telegram_alerts_sent: list[dict[str, Any]] = []
+
+    async def _fake_send_telegram(
+        *,
+        settings: Any,
+        chat_id: str,
+        text: str,
+    ) -> bool:
+        del settings
+        telegram_alerts_sent.append({"chat_id": chat_id, "text": text})
+        return True
+
+    mocker.patch(
+        "p2p_api.services.notifications.send_telegram_alert",
+        side_effect=_fake_send_telegram,
+    )
+
+    return (
+        app,
+        async_session,
+        sync_session,
+        fake_redis,
+        settings,
+        webhooks_sent,
+        telegram_alerts_sent,
+    )
 
 
 def _sign_headers(api_key: str, api_secret: str, body: bytes) -> dict[str, str]:
@@ -232,8 +258,8 @@ def _assert_ledger_zero_sum(sync_session: Session) -> None:
 def test_full_mvp_order_trader_settlement_and_merchant_portal(
     mocker: MockerFixture,
 ) -> None:
-    app, _async_session, sync_session, _redis, _settings, webhooks = _create_test_env(
-        mocker
+    app, _async_session, sync_session, _redis, _settings, webhooks, telegram_alerts = (
+        _create_test_env(mocker)
     )
     merchant = Merchant(
         id=uuid4(),
@@ -290,6 +316,20 @@ def test_full_mvp_order_trader_settlement_and_merchant_portal(
         )
         assert shift_resp.status_code == 200
         assert shift_resp.json()["is_online"] is True
+
+        # Trader links Telegram chat ID ([MVP] §4.2)
+        tg_resp = client.post(
+            "/v1/trader/telegram",
+            headers=trader_headers,
+            json={"telegram_chat_id": "777888999"},
+        )
+        assert tg_resp.status_code == 200
+        assert tg_resp.json()["telegram_chat_id"] == "777888999"
+
+        # Trader profile reflects linked Telegram
+        me_resp = client.get("/v1/trader/me", headers=trader_headers)
+        assert me_resp.status_code == 200
+        assert me_resp.json()["telegram_chat_id"] == "777888999"
 
         create_body = json.dumps(
             {
@@ -389,14 +429,16 @@ def test_full_mvp_order_trader_settlement_and_merchant_portal(
         "paid",
     ]
     assert webhooks[-1]["receipt_url"] is not None
+    assert len(telegram_alerts) >= 2
+    assert any(a["chat_id"] == "777888999" for a in telegram_alerts)
     _assert_ledger_zero_sum(sync_session)
 
 
 def test_trader_cancel_reroute_and_hourly_limit(
     mocker: MockerFixture,
 ) -> None:
-    app, _async_session, sync_session, _redis, _settings, _webhooks = _create_test_env(
-        mocker
+    app, _async_session, sync_session, _redis, _settings, _webhooks, _telegram = (
+        _create_test_env(mocker)
     )
     merchant = Merchant(
         id=uuid4(),
@@ -474,8 +516,8 @@ def test_trader_cancel_reroute_and_hourly_limit(
 async def test_withdrawals_2fa_whitelist_and_dispute_verdicts(
     mocker: MockerFixture,
 ) -> None:
-    app, async_session, sync_session, _redis, settings, _webhooks = _create_test_env(
-        mocker
+    app, async_session, sync_session, _redis, settings, _webhooks, _telegram = (
+        _create_test_env(mocker)
     )
     merchant = Merchant(
         id=uuid4(),
@@ -693,12 +735,29 @@ async def test_withdrawals_2fa_whitelist_and_dispute_verdicts(
         assert len(merchant_msgs_resp.json()) == 1
         assert merchant_msgs_resp.json()[0]["message"] == "Attached bank screen"
 
+        sync_session.add(
+            WebhookDelivery(
+                order_id=order_row.id,
+                event_id="evt-split-1",
+                event_type="order.status_changed",
+                status="dispute",
+                webhook_url="https://merchant.example.com/wh",
+                response_status_code=200,
+                attempt=1,
+                is_success=True,
+            )
+        )
+        sync_session.commit()
+
         detail_resp = client.get(
             f"/v1/admin/disputes/{order_id}",
             headers={"X-Admin-Key": "adm_test_secret"},
         )
         assert detail_resp.status_code == 200
         assert len(detail_resp.json()["messages"]) == 1
+        assert len(detail_resp.json()["webhook_deliveries"]) == 1
+        assert detail_resp.json()["webhook_deliveries"][0]["event_id"] == "evt-split-1"
+        assert detail_resp.json()["webhook_deliveries"][0]["is_success"] is True
 
     resolved = await resolve_dispute(
         async_session,
@@ -716,8 +775,8 @@ async def test_withdrawals_2fa_whitelist_and_dispute_verdicts(
 def test_admin_maintenance_fee_rate_and_starter_tier_limits(
     mocker: MockerFixture,
 ) -> None:
-    app, _async_session, sync_session, _redis, _settings, _webhooks = _create_test_env(
-        mocker
+    app, _async_session, sync_session, _redis, _settings, _webhooks, _telegram = (
+        _create_test_env(mocker)
     )
     merchant = Merchant(
         id=uuid4(),

@@ -152,6 +152,11 @@ class TraderProfileResponse(BaseModel):
     frozen_usdt: str
     insurance_usdt: str
     insurance_locked_until: datetime | None
+    telegram_chat_id: str | None = None
+
+
+class TraderTelegramLinkRequest(BaseModel):
+    telegram_chat_id: str | None = Field(default=None, max_length=64)
 
 
 class TraderShiftRequest(BaseModel):
@@ -288,6 +293,19 @@ class AuditLogResponse(BaseModel):
     created_at: datetime
 
 
+class WebhookDeliveryResponse(BaseModel):
+    delivery_id: UUID
+    event_id: str
+    event_type: str
+    status: str
+    webhook_url: str
+    response_status_code: int | None
+    attempt: int
+    is_success: bool
+    error_message: str | None
+    created_at: datetime
+
+
 class DisputeDetailResponse(BaseModel):
     dispute: DisputeSummaryResponse
     order_id: UUID
@@ -301,6 +319,7 @@ class DisputeDetailResponse(BaseModel):
     receipts: list[ReceiptDetailResponse]
     messages: list[DisputeMessageResponse]
     audit_logs: list[AuditLogResponse]
+    webhook_deliveries: list[WebhookDeliveryResponse] = Field(default_factory=list)
 
 
 class WithdrawalConfirmRequest(BaseModel):

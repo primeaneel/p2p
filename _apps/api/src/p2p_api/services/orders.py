@@ -32,7 +32,7 @@ from redis.asyncio import Redis
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from p2p_api.core.config import Settings
+from p2p_api.core.config import Settings, get_settings
 from p2p_api.db.models import (
     AccountType,
     Dispute,
@@ -60,6 +60,10 @@ from p2p_api.services.ledger import (
     re_reserve_from_available_or_insurance,
     release_trader_escrow,
     settle_paid_order,
+)
+from p2p_api.services.notifications import (
+    notify_online_traders_pool_order,
+    notify_trader_order_status,
 )
 from p2p_api.services.rate_provider import RateProvider
 from p2p_api.services.storage import S3ReceiptStorage
@@ -185,6 +189,7 @@ async def create_order(
     )
     await session.commit()
     await session.refresh(order)
+    await notify_online_traders_pool_order(session, settings=settings, order=order)
     return order, True
 
 
@@ -407,6 +412,13 @@ async def accept_order_by_trader(
         )
         await session.commit()
         await session.refresh(order)
+        await notify_trader_order_status(
+            session,
+            settings=settings,
+            trader_id=trader_row.id,
+            order_id=order.id,
+            status_text="Заказ успешно принят вами в работу",
+        )
         return order
 
     if redis_client is not None:
@@ -472,6 +484,13 @@ async def mark_awaiting_receipt(
     )
     await session.commit()
     await session.refresh(order)
+    await notify_trader_order_status(
+        session,
+        settings=settings,
+        trader_id=trader_id,
+        order_id=order.id,
+        status_text="Ожидание загрузки чека зафиксировано",
+    )
     return order
 
 
@@ -585,6 +604,13 @@ async def submit_receipt_pdf(
     await session.commit()
     await session.refresh(order)
     await session.refresh(receipt)
+    await notify_trader_order_status(
+        session,
+        settings=settings,
+        trader_id=trader_id,
+        order_id=order.id,
+        status_text=f"Чек обработан, статус ордера: {order.status}",
+    )
     return order, receipt
 
 
@@ -707,12 +733,21 @@ async def reroute_or_expire_processing_order(
     )
     await session.commit()
     await session.refresh(order)
+    if assigned_trader_id is not None:
+        await notify_trader_order_status(
+            session,
+            settings=settings,
+            trader_id=assigned_trader_id,
+            order_id=order.id,
+            status_text=f"Заказ снят, статус: {order.status}",
+        )
     return order
 
 
 async def resolve_dispute(
     session: AsyncSession,
     *,
+    settings: Settings | None = None,
     order_id: UUID,
     verdict: DisputeVerdict,
     actual_rate: Decimal | None = None,
@@ -876,6 +911,14 @@ async def resolve_dispute(
     )
     await session.commit()
     await session.refresh(order)
+    active_settings = settings or get_settings()
+    await notify_trader_order_status(
+        session,
+        settings=active_settings,
+        trader_id=trader.id,
+        order_id=order.id,
+        status_text=f"Спор разрешен вердиктом: {verdict.value}",
+    )
     return order
 
 

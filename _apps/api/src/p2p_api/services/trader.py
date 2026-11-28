@@ -293,3 +293,24 @@ async def get_trader_order(
     if order is None:
         raise ResourceNotFoundError("Order not found or not assigned to trader")
     return order
+
+
+async def update_trader_telegram(
+    session: AsyncSession,
+    *,
+    trader_id: UUID,
+    telegram_chat_id: str | None,
+) -> Trader:
+    """Link or unlink Telegram chat ID for order notifications ([MVP] §4.2)."""
+    trader = (
+        await session.execute(
+            select(Trader).where(Trader.id == trader_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if trader is None:
+        raise ResourceNotFoundError("Trader not found")
+    clean_id = telegram_chat_id.strip() if telegram_chat_id else None
+    trader.telegram_chat_id = clean_id
+    await session.commit()
+    await session.refresh(trader)
+    return trader

@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from datetime import UTC, datetime
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 from p2p_domain.security import compute_hmac_sha256
 from p2p_observability.logging import bind_log_context, clear_log_context
 
 from p2p_api.core.config import get_settings
+from p2p_api.db.models import WebhookDelivery
+from p2p_api.db.session import get_session_factory
 from p2p_api.tasks.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
@@ -47,6 +50,54 @@ def build_webhook_payload(
     }
 
 
+def record_webhook_delivery(
+    *,
+    order_id: str,
+    event_id: str,
+    event_type: str,
+    status: str,
+    webhook_url: str,
+    response_status_code: int | None,
+    attempt: int,
+    is_success: bool,
+    error_message: str | None = None,
+) -> None:
+    """Persist webhook delivery attempt in DB for split-screen dispute review ([MVP] §7.1)."""
+
+    async def _insert() -> None:
+        try:
+            parsed_order_id = UUID(order_id)
+        except Exception:
+            return
+        async with get_session_factory()() as session:
+            delivery = WebhookDelivery(
+                order_id=parsed_order_id,
+                event_id=event_id,
+                event_type=event_type,
+                status=status,
+                webhook_url=webhook_url,
+                response_status_code=response_status_code,
+                attempt=attempt,
+                is_success=is_success,
+                error_message=error_message,
+            )
+            session.add(delivery)
+            await session.commit()
+
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+
+    if loop and loop.is_running():
+        loop.create_task(_insert())
+    else:
+        try:
+            asyncio.run(_insert())
+        except Exception as exc:
+            logger.warning("Could not persist webhook delivery to DB: %s", exc)
+
+
 @celery_app.task(
     bind=True,
     name="p2p_api.tasks.webhooks.deliver_order_webhook",
@@ -63,6 +114,10 @@ def deliver_order_webhook(
     """Deliver signed HMAC-SHA256 webhook POST request with exponential backoff."""
     settings = get_settings()
     order_id = str(payload.get("order_id", ""))
+    event_id = str(payload.get("event_id", ""))
+    event_type = str(payload.get("event_type", "order.status_changed"))
+    order_status = str(payload.get("status", ""))
+    attempt = int(getattr(self.request, "retries", 0)) + 1
     bind_log_context(order_id=order_id, merchant_id=merchant_id)
 
     raw_body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode(
@@ -70,6 +125,7 @@ def deliver_order_webhook(
     )
     signature = compute_hmac_sha256(secret=merchant_secret, raw_body=raw_body)
 
+    response_status: int | None = None
     try:
         with httpx.Client(timeout=settings.webhook_timeout_seconds) as client:
             response = client.post(
@@ -80,7 +136,18 @@ def deliver_order_webhook(
                     "X-Signature": signature,
                 },
             )
+        response_status = response.status_code
         if 200 <= response.status_code < 300:
+            record_webhook_delivery(
+                order_id=order_id,
+                event_id=event_id,
+                event_type=event_type,
+                status=order_status,
+                webhook_url=webhook_url,
+                response_status_code=response.status_code,
+                attempt=attempt,
+                is_success=True,
+            )
             logger.info(
                 "Webhook delivered",
                 extra={
@@ -93,8 +160,19 @@ def deliver_order_webhook(
             return
         raise RuntimeError(f"Webhook endpoint returned HTTP {response.status_code}")
     except Exception as exc:
-        attempt = int(getattr(self.request, "retries", 0))
-        if attempt >= len(WEBHOOK_RETRY_DELAYS_SECONDS):
+        record_webhook_delivery(
+            order_id=order_id,
+            event_id=event_id,
+            event_type=event_type,
+            status=order_status,
+            webhook_url=webhook_url,
+            response_status_code=response_status,
+            attempt=attempt,
+            is_success=False,
+            error_message=str(exc),
+        )
+        retry_idx = attempt - 1
+        if retry_idx >= len(WEBHOOK_RETRY_DELAYS_SECONDS):
             logger.error(
                 "Webhook delivery exhausted retries",
                 extra={
@@ -105,13 +183,13 @@ def deliver_order_webhook(
                 },
             )
             return
-        countdown = WEBHOOK_RETRY_DELAYS_SECONDS[attempt]
+        countdown = WEBHOOK_RETRY_DELAYS_SECONDS[retry_idx]
         logger.warning(
             "Webhook delivery failed, scheduling retry",
             extra={
                 "extra_fields": {
                     "event_id": payload.get("event_id"),
-                    "attempt": attempt + 1,
+                    "attempt": attempt,
                     "countdown_seconds": countdown,
                     "error": str(exc),
                 }

@@ -31,6 +31,7 @@ from p2p_api.api.v1._mappers import (
     to_audit_log_response,
     to_dispute_message_response,
     to_trader_order_summary,
+    to_webhook_delivery_response,
     to_withdrawal_response,
 )
 from p2p_api.db.redis import is_maintenance_mode
@@ -198,6 +199,9 @@ async def read_dispute_split_screen(
         ],
         messages=[to_dispute_message_response(m) for m in details.messages],
         audit_logs=[to_audit_log_response(a) for a in details.audit_logs],
+        webhook_deliveries=[
+            to_webhook_delivery_response(w) for w in details.webhook_deliveries
+        ],
     )
 
 

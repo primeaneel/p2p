@@ -6,9 +6,16 @@ from p2p_api.api.schemas import (
     AuditLogResponse,
     DisputeMessageResponse,
     TraderOrderSummaryResponse,
+    WebhookDeliveryResponse,
     WithdrawalResponse,
 )
-from p2p_api.db.models import AuditLog, DisputeMessage, Order, Withdrawal
+from p2p_api.db.models import (
+    AuditLog,
+    DisputeMessage,
+    Order,
+    WebhookDelivery,
+    Withdrawal,
+)
 
 
 def to_trader_order_summary(order: Order) -> TraderOrderSummaryResponse:
@@ -66,4 +73,21 @@ def to_audit_log_response(entry: AuditLog) -> AuditLogResponse:
         trader_id=entry.trader_id,
         payload_sanitized=entry.payload_sanitized,
         created_at=entry.created_at,
+    )
+
+
+def to_webhook_delivery_response(
+    delivery: WebhookDelivery,
+) -> WebhookDeliveryResponse:
+    return WebhookDeliveryResponse(
+        delivery_id=delivery.id,
+        event_id=delivery.event_id,
+        event_type=delivery.event_type,
+        status=delivery.status,
+        webhook_url=delivery.webhook_url,
+        response_status_code=delivery.response_status_code,
+        attempt=delivery.attempt,
+        is_success=delivery.is_success,
+        error_message=delivery.error_message,
+        created_at=delivery.created_at,
     )

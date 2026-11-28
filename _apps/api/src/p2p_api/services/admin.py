@@ -24,6 +24,7 @@ from p2p_api.db.models import (
     OrderStatus,
     OwnerType,
     Receipt,
+    WebhookDelivery,
     Withdrawal,
     WithdrawalStatus,
 )
@@ -40,6 +41,7 @@ class DisputeDetails:
     receipt_urls: dict[UUID, str]
     messages: list[DisputeMessage]
     audit_logs: list[AuditLog]
+    webhook_deliveries: list[WebhookDelivery]
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +181,17 @@ async def get_dispute_details(
         .scalars()
         .all()
     )
+    webhook_deliveries = list(
+        (
+            await session.execute(
+                select(WebhookDelivery)
+                .where(WebhookDelivery.order_id == order.id)
+                .order_by(WebhookDelivery.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
     return DisputeDetails(
         dispute=dispute,
         order=order,
@@ -186,6 +199,7 @@ async def get_dispute_details(
         receipt_urls=receipt_urls,
         messages=messages,
         audit_logs=audit_logs,
+        webhook_deliveries=webhook_deliveries,
     )
 
 
