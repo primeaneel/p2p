@@ -7,6 +7,7 @@ from typing import Any
 from p2p_api.tasks.celery_app import celery_app
 
 __all__ = [
+    "_heal_stuck_order_states",
     "celery_app",
     "check_celery_broker_health",
     "cleanup_old_cancellations",
@@ -16,6 +17,7 @@ __all__ = [
     "enqueue_telegram_notification",
     "offline_depleted_traders",
     "process_order_timers",
+    "prune_old_webhook_deliveries",
     "record_webhook_delivery",
     "redeliver_order_webhook_async",
     "redeliver_order_webhook_task",
@@ -26,6 +28,8 @@ __all__ = [
     "run_maintenance_cycle",
     "run_maintenance_task",
     "run_order_timers_cycle",
+    "snapshot_platform_metrics",
+    "snapshot_platform_metrics_task",
     "unlock_expired_insurance_deposits",
 ]
 
@@ -38,11 +42,14 @@ def __getattr__(name: str) -> Any:
     if name in {
         "cleanup_old_cancellations",
         "offline_depleted_traders",
+        "prune_old_webhook_deliveries",
         "refresh_exchange_rate_cache",
         "refresh_rate_cache_task",
         "reset_daily_bank_limits",
         "run_maintenance_cycle",
         "run_maintenance_task",
+        "snapshot_platform_metrics",
+        "snapshot_platform_metrics_task",
         "unlock_expired_insurance_deposits",
     }:
         import p2p_api.tasks.maintenance as m
@@ -52,7 +59,11 @@ def __getattr__(name: str) -> Any:
         import p2p_api.tasks.notifications as n
 
         return getattr(n, name)
-    if name in {"process_order_timers", "run_order_timers_cycle"}:
+    if name in {
+        "_heal_stuck_order_states",
+        "process_order_timers",
+        "run_order_timers_cycle",
+    }:
         import p2p_api.tasks.timers as t
 
         return getattr(t, name)

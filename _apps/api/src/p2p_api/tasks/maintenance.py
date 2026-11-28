@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -19,6 +20,7 @@ from p2p_api.db.models import (
     Trader,
     TraderBankAccount,
     TraderCancellation,
+    WebhookDelivery,
 )
 from p2p_api.db.redis import get_redis_client
 from p2p_api.db.session import get_session_factory
@@ -86,6 +88,21 @@ async def cleanup_old_cancellations(
     """Prune historical cancellation records older than 24 hours past the 1-hour anti-sabotage window."""
     cutoff = now - timedelta(hours=max_age_hours)
     stmt = delete(TraderCancellation).where(TraderCancellation.created_at < cutoff)
+    result = await session.execute(stmt)
+    await session.commit()
+    rowcount = getattr(result, "rowcount", 0)
+    return int(rowcount or 0)
+
+
+async def prune_old_webhook_deliveries(
+    session: AsyncSession, *, max_age_days: int = 14, now: datetime
+) -> int:
+    """Prune successful webhook delivery records older than retention window (14 days)."""
+    cutoff = now - timedelta(days=max_age_days)
+    stmt = delete(WebhookDelivery).where(
+        WebhookDelivery.is_success.is_(True),
+        WebhookDelivery.created_at < cutoff,
+    )
     result = await session.execute(stmt)
     await session.commit()
     rowcount = getattr(result, "rowcount", 0)
@@ -176,6 +193,7 @@ async def run_maintenance_cycle() -> dict[str, Any]:
         daily_limits_reset = await reset_daily_bank_limits(session, now=now)
         insurance_unlocked = await unlock_expired_insurance_deposits(session, now=now)
         cancellations_cleaned = await cleanup_old_cancellations(session, now=now)
+        webhooks_pruned = await prune_old_webhook_deliveries(session, now=now)
         depleted_traders_offlined = await offline_depleted_traders(
             session, min_balance_usdt=settings.trader_min_available_usdt
         )
@@ -184,8 +202,52 @@ async def run_maintenance_cycle() -> dict[str, Any]:
         "daily_limits_reset": daily_limits_reset,
         "insurance_unlocked": insurance_unlocked,
         "cancellations_cleaned": cancellations_cleaned,
+        "webhooks_pruned": webhooks_pruned,
         "depleted_traders_offlined": depleted_traders_offlined,
     }
+
+
+PLATFORM_METRICS_CACHE_KEY = "platform:metrics:summary"
+
+
+async def snapshot_platform_metrics(
+    session: AsyncSession,
+    *,
+    redis_client: Redis | None = None,
+) -> dict[str, Any]:
+    """Aggregate platform volume & fees and cache in Redis for rapid dashboard reads ([MVP] §7.3)."""
+    from p2p_api.services.admin import get_platform_pnl_report
+
+    report = await get_platform_pnl_report(session)
+    summary: dict[str, Any] = {
+        "paid_orders_count": report.paid_orders_count,
+        "total_volume_rub": f"{report.total_volume_rub:.2f}",
+        "total_volume_usdt": f"{report.total_volume_usdt:.6f}",
+        "total_platform_fees_usdt": f"{report.total_platform_fees_usdt:.6f}",
+        "total_trader_spreads_usdt": f"{report.total_trader_spreads_usdt:.6f}",
+        "total_withdrawal_fees_usdt": f"{report.total_withdrawal_fees_usdt:.6f}",
+        "platform_fee_account_balance_usdt": f"{report.platform_fee_account_balance_usdt:.6f}",
+    }
+
+    client = redis_client
+    own_redis = False
+    if client is None:
+        client = get_redis_client()
+        own_redis = True
+
+    try:
+        if client is not None:
+            await client.set(
+                PLATFORM_METRICS_CACHE_KEY,
+                json.dumps(summary),
+                ex=600,
+            )
+            logger.info("Platform metrics summary snapshot cached in Redis")
+    finally:
+        if own_redis and client is not None:
+            await client.aclose()
+
+    return summary
 
 
 @celery_app.task(name="p2p_api.tasks.maintenance.run_maintenance_task")
@@ -194,6 +256,17 @@ def run_maintenance_task() -> dict[str, Any]:
     summary = run_async(run_maintenance_cycle())
     logger.info("Maintenance task cycle completed", extra={"extra_fields": summary})
     return summary
+
+
+@celery_app.task(name="p2p_api.tasks.maintenance.snapshot_platform_metrics_task")
+def snapshot_platform_metrics_task() -> dict[str, Any]:
+    """Celery Beat task caching platform metrics and turnover in Redis."""
+
+    async def _run() -> dict[str, Any]:
+        async with get_session_factory()() as session:
+            return await snapshot_platform_metrics(session)
+
+    return dict(run_async(_run()))
 
 
 @celery_app.task(name="p2p_api.tasks.maintenance.refresh_rate_cache_task")

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import logging
 from collections.abc import Coroutine
 from typing import Any
 
 from celery import Celery
-from celery.signals import worker_process_init
+from celery.signals import task_failure, worker_process_init
 from p2p_observability.logging import configure_logging
 from p2p_observability.telemetry import configure_telemetry, instrument_celery
 
@@ -80,8 +81,14 @@ celery_app.conf.update(
             "task": "p2p_api.tasks.maintenance.run_maintenance_task",
             "schedule": 60.0,
         },
+        "snapshot-platform-metrics-every-5m": {
+            "task": "p2p_api.tasks.maintenance.snapshot_platform_metrics_task",
+            "schedule": 300.0,
+        },
     },
 )
+
+logger = logging.getLogger(__name__)
 
 
 @worker_process_init.connect
@@ -100,3 +107,23 @@ def _init_worker_observability(**_kwargs: object) -> None:
         otel_enabled=worker_settings.otel_enabled,
     )
     instrument_celery()
+
+
+@task_failure.connect
+def _on_task_failure(
+    task_id: str,
+    exception: Exception,
+    sender: Any,
+    **_kwargs: object,
+) -> None:
+    """Log structured error when a Celery background task fails."""
+    logger.error(
+        "Celery background task execution failed",
+        extra={
+            "extra_fields": {
+                "task_name": getattr(sender, "name", str(sender)),
+                "task_id": task_id,
+                "error": str(exception),
+            }
+        },
+    )

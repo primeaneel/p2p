@@ -213,6 +213,72 @@ async def _check_unresolved_dispute_slas(
     return len(stale_disputes)
 
 
+async def _heal_stuck_order_states(session: AsyncSession, *, now: datetime) -> int:
+    """Safety net: detect and heal orders stuck in awaiting_receipt or on_hold without timers."""
+    settings = get_settings()
+    stmt_awaiting = (
+        select(Order)
+        .where(
+            Order.status == OrderStatus.AWAITING_RECEIPT.value,
+            Order.receipt_buffer_until.is_(None),
+        )
+        .with_for_update(skip_locked=True)
+        .limit(50)
+    )
+    stuck_awaiting = list((await session.execute(stmt_awaiting)).scalars().all())
+    for order in stuck_awaiting:
+        order.status = OrderStatus.ON_HOLD.value
+        order.on_hold_until = now + timedelta(seconds=settings.on_hold_timeout_seconds)
+        await record_audit_log(
+            session,
+            actor_type=OwnerType.SYSTEM.value,
+            actor_id=None,
+            action="order.self_healed",
+            order_id=order.id,
+            merchant_id=order.merchant_id,
+            trader_id=order.trader_id,
+            payload={"reason": "missing_receipt_buffer_timer_healed"},
+        )
+
+    stmt_on_hold = (
+        select(Order)
+        .where(
+            Order.status == OrderStatus.ON_HOLD.value,
+            Order.on_hold_until.is_(None),
+        )
+        .with_for_update(skip_locked=True)
+        .limit(50)
+    )
+    stuck_on_hold = list((await session.execute(stmt_on_hold)).scalars().all())
+    for order in stuck_on_hold:
+        order.on_hold_until = now + timedelta(seconds=settings.on_hold_timeout_seconds)
+        await record_audit_log(
+            session,
+            actor_type=OwnerType.SYSTEM.value,
+            actor_id=None,
+            action="order.self_healed",
+            order_id=order.id,
+            merchant_id=order.merchant_id,
+            trader_id=order.trader_id,
+            payload={"reason": "missing_on_hold_timer_restored"},
+        )
+
+    total_healed = len(stuck_awaiting) + len(stuck_on_hold)
+    if total_healed > 0:
+        await session.commit()
+        for order in stuck_awaiting:
+            await dispatch_order_status_webhook(session, settings=settings, order=order)
+            if order.trader_id is not None:
+                await notify_trader_order_status(
+                    session,
+                    settings=settings,
+                    trader_id=order.trader_id,
+                    order_id=order.id,
+                    status_text="on_hold (восстановлен таймер ожидания чека)",
+                )
+    return total_healed
+
+
 async def run_order_timers_cycle() -> dict[str, int]:
     """Execute one timer sweep across created, processing, awaiting_receipt, on_hold, and dispute SLAs."""
     now = datetime.now(UTC)
@@ -223,6 +289,7 @@ async def run_order_timers_cycle() -> dict[str, int]:
         moved_on_hold = await _handle_awaiting_receipt_timeouts(session, now=now)
         escalated_disputes = await _handle_on_hold_timeouts(session, now=now)
         stale_disputes = await _check_unresolved_dispute_slas(session, now=now)
+        healed_stuck = await _heal_stuck_order_states(session, now=now)
 
     return {
         "expired_created": expired_created,
@@ -230,6 +297,7 @@ async def run_order_timers_cycle() -> dict[str, int]:
         "moved_on_hold": moved_on_hold,
         "escalated_disputes": escalated_disputes,
         "stale_disputes": stale_disputes,
+        "healed_stuck": healed_stuck,
     }
 
 
