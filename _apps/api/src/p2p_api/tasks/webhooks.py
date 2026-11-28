@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from datetime import UTC, datetime
@@ -52,6 +51,36 @@ def build_webhook_payload(
     }
 
 
+async def record_webhook_delivery_async(
+    session: AsyncSession,
+    *,
+    order_id: UUID,
+    event_id: str,
+    event_type: str,
+    status: str,
+    webhook_url: str,
+    response_status_code: int | None,
+    attempt: int,
+    is_success: bool,
+    error_message: str | None = None,
+) -> WebhookDelivery:
+    """Directly persist webhook delivery attempt with existing DB session."""
+    delivery = WebhookDelivery(
+        order_id=order_id,
+        event_id=event_id,
+        event_type=event_type,
+        status=status,
+        webhook_url=webhook_url,
+        response_status_code=response_status_code,
+        attempt=attempt,
+        is_success=is_success,
+        error_message=error_message,
+    )
+    session.add(delivery)
+    await session.commit()
+    return delivery
+
+
 def record_webhook_delivery(
     *,
     order_id: str,
@@ -72,7 +101,8 @@ def record_webhook_delivery(
         except Exception:
             return
         async with get_session_factory()() as session:
-            delivery = WebhookDelivery(
+            await record_webhook_delivery_async(
+                session,
                 order_id=parsed_order_id,
                 event_id=event_id,
                 event_type=event_type,
@@ -83,21 +113,11 @@ def record_webhook_delivery(
                 is_success=is_success,
                 error_message=error_message,
             )
-            session.add(delivery)
-            await session.commit()
 
     try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        loop = None
-
-    if loop and loop.is_running():
-        loop.create_task(_insert())
-    else:
-        try:
-            asyncio.run(_insert())
-        except Exception as exc:
-            logger.warning("Could not persist webhook delivery to DB: %s", exc)
+        run_async(_insert())
+    except Exception as exc:
+        logger.warning("Could not persist webhook delivery to DB: %s", exc)
 
 
 @celery_app.task(

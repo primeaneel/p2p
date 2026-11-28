@@ -1,4 +1,6 @@
-FROM ghcr.io/astral-sh/uv:python3.15-bookworm-slim
+FROM python:3.15-slim
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

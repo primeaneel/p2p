@@ -20,10 +20,13 @@ from p2p_api.db.models import (
     TraderBankAccount,
     TraderCancellation,
     WebhookDelivery,
+    Withdrawal,
+    WithdrawalStatus,
 )
 from p2p_api.tasks.maintenance import (
     PLATFORM_METRICS_CACHE_KEY,
     cleanup_old_cancellations,
+    monitor_stale_withdrawals,
     offline_depleted_traders,
     prune_old_webhook_deliveries,
     refresh_exchange_rate_cache,
@@ -295,6 +298,7 @@ async def test_maintenance_cycle_and_celery_task(
     assert "daily_limits_reset" in summary
     assert "insurance_unlocked" in summary
     assert "cancellations_cleaned" in summary
+    assert "stale_withdrawals" in summary
 
     task_summary = run_maintenance_task()
     assert task_summary == summary
@@ -390,3 +394,52 @@ async def test_snapshot_platform_metrics(
     mocker.patch("p2p_api.tasks.maintenance.get_redis_client", return_value=fake_redis)
     task_result = snapshot_platform_metrics_task()
     assert "paid_orders_count" in task_result
+
+
+@pytest.mark.anyio
+async def test_monitor_stale_withdrawals(test_db: TestDbSession) -> None:
+    session = test_db.async_session
+    now = datetime(2026, 11, 28, 12, 0, 0, tzinfo=UTC)
+    trader_id = uuid4()
+
+    w_stale = Withdrawal(
+        id=uuid4(),
+        owner_type=OwnerType.TRADER.value,
+        owner_id=trader_id,
+        target_address="TRX-ADDR-STALE-1",
+        amount_usdt=Decimal("100.000000"),
+        network_fee_usdt=Decimal("1.500000"),
+        status=WithdrawalStatus.PENDING.value,
+        created_at=now - timedelta(hours=26),
+    )
+    w_fresh = Withdrawal(
+        id=uuid4(),
+        owner_type=OwnerType.TRADER.value,
+        owner_id=trader_id,
+        target_address="TRX-ADDR-FRESH-1",
+        amount_usdt=Decimal("50.000000"),
+        network_fee_usdt=Decimal("1.500000"),
+        status=WithdrawalStatus.PENDING.value,
+        created_at=now - timedelta(hours=2),
+    )
+    w_completed = Withdrawal(
+        id=uuid4(),
+        owner_type=OwnerType.TRADER.value,
+        owner_id=trader_id,
+        target_address="TRX-ADDR-DONE-1",
+        amount_usdt=Decimal("75.000000"),
+        network_fee_usdt=Decimal("1.500000"),
+        status=WithdrawalStatus.COMPLETED.value,
+        created_at=now - timedelta(hours=30),
+    )
+    session.add(w_stale)
+    session.add(w_fresh)
+    session.add(w_completed)
+    await session.commit()
+
+    stale_count = await monitor_stale_withdrawals(
+        session,
+        max_pending_hours=24,
+        now=now,  # type: ignore[arg-type]
+    )
+    assert stale_count == 1

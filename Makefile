@@ -2,7 +2,7 @@
 
 TEST ?=
 
-.PHONY: help install format lint typecheck test check clean
+.PHONY: help install format lint typecheck test check clean openapi codegen
 
 help:
 	@echo "Available commands:"
@@ -11,6 +11,7 @@ help:
 	@echo "  make lint                       Check linters"
 	@echo "  make typecheck                  Check types"
 	@echo "  make test [TEST=<path>]         Run all or selected tests"
+	@echo "  make codegen                    Generate OpenAPI spec, TypeScript types & Python client"
 	@echo "  make clean                      Remove caches"
 
 install:
@@ -30,6 +31,11 @@ typecheck:
 
 test:
 	uv run --all-packages pytest $(TEST)
+
+openapi: codegen
+
+codegen:
+	uv run --no-sync python -m p2p_api.codegen
 
 clean:
 	rm -rf .pytest_cache .ruff_cache .ty_cache

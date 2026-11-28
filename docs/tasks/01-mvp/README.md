@@ -5,6 +5,7 @@
 
 **Связанные документы:**
 
+- [BACKLOG.md](./BACKLOG.md) — операционный бэклог задач MVP, статус реализации и скоуп V2/V3;
 - [AGENTS.md](../../../AGENTS.md) — карта репозитория и обязательные команды проверки;
 - [STYLEGUIDE.md](../../STYLEGUIDE.md) — Zero-Tolerance правила (запрет `FLOAT`, Double-Entry
   Ledger);

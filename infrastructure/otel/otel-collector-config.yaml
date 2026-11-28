@@ -26,6 +26,10 @@ exporters:
     endpoints:
       - http://elasticsearch:9200
     metrics_index: p2p-metrics
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    namespace: p2p
+    send_timestamps: true
   otlphttp/logstash:
     logs_endpoint: http://logstash:8080
     encoding: json
@@ -33,6 +37,9 @@ exporters:
       insecure: true
 
 service:
+  telemetry:
+    metrics:
+      address: 0.0.0.0:8888
   pipelines:
     traces:
       receivers: [otlp]
@@ -41,7 +48,7 @@ service:
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [elasticsearch/metrics]
+      exporters: [elasticsearch/metrics, prometheus]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]

@@ -39,6 +39,7 @@ from p2p_api.db.models import (
     DisputeMessage,
     DisputeVerdict,
     LedgerDirection,
+    LedgerEntry,
     LedgerReferenceType,
     Merchant,
     Order,
@@ -235,6 +236,7 @@ async def open_merchant_dispute(
     reason: str,
     evidence_url: str | None,
     comment: str | None,
+    settings: Settings | None = None,
 ) -> tuple[Dispute, Order, bool]:
     """Open or idempotently fetch a merchant dispute on a paid or expired order."""
     stmt = (
@@ -307,6 +309,17 @@ async def open_merchant_dispute(
     await session.commit()
     await session.refresh(dispute)
     await session.refresh(order)
+    if order.trader_id is not None:
+        from p2p_api.core.config import get_settings
+
+        resolved_settings = settings or get_settings()
+        await notify_trader_order_status(
+            session,
+            settings=resolved_settings,
+            trader_id=order.trader_id,
+            order_id=order.id,
+            status_text=f"dispute (мерчант открыл апелляцию: {reason})",
+        )
     return dispute, order, True
 
 
@@ -790,7 +803,23 @@ async def resolve_dispute(
         )
     ).scalar_one()
 
+    # Check whether this order was already settled to merchant in the ledger
+    existing_settlement = (
+        await session.execute(
+            select(LedgerEntry.id).where(
+                LedgerEntry.reference_type == LedgerReferenceType.ORDER.value,
+                LedgerEntry.reference_id == order.id,
+                LedgerEntry.idempotency_key.like(f"order:{order.id}:paid%"),
+            )
+        )
+    ).first()
+    already_settled = existing_settlement is not None
+
     if verdict == DisputeVerdict.RESOLVED_FAILED:
+        if already_settled:
+            raise InvalidOrderStateError(
+                "Cannot mark already settled order as failed in arbitration"
+            )
         await release_trader_escrow(
             session,
             trader_id=trader.id,
@@ -799,55 +828,108 @@ async def resolve_dispute(
             idempotency_key=f"dispute:{dispute.id}:failed",
             reference_type=LedgerReferenceType.DISPUTE,
         )
+        bank_account = (
+            await session.execute(
+                select(TraderBankAccount)
+                .where(
+                    TraderBankAccount.trader_id == trader.id,
+                    TraderBankAccount.is_active.is_(True),
+                )
+                .order_by(TraderBankAccount.created_at.desc())
+                .limit(1)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if (
+            bank_account is not None
+            and bank_account.daily_reset_at.date() == current_time.date()
+        ):
+            bank_account.daily_used_rub = max(
+                Decimal("0.00"),
+                quantize_rub(bank_account.daily_used_rub - order.amount_rub),
+            )
         order.status = OrderStatus.CANCELED.value
     elif verdict == DisputeVerdict.RESOLVED_PAID:
-        is_overdue = current_time > _as_utc(order.expires_at)
-        if is_overdue and actual_rate is not None:
-            recalc = recalculate_expired_paid(
-                amount_rub=order.amount_rub,
-                rate_locked=order.rate_locked,
-                rate_actual=actual_rate,
-                frozen_usdt=order.amount_usdt,
-                merchant_fee_rate=merchant.fee_rate,
-                trader_spread_rate=trader.spread_rate,
-            )
-            merchant_payout = recalc.merchant_payout_usdt
-            platform_fee = recalc.platform_fee_usdt
-            trader_spread = recalc.trader_spread_usdt
-            delta = recalc.delta_usdt
-        else:
-            merchant_payout = quantize_usdt(order.amount_usdt - order.platform_fee_usdt)
-            platform_fee = order.platform_fee_usdt
-            trader_spread = order.trader_spread_usdt
-            delta = ZERO_USDT
+        if not already_settled:
+            is_overdue = current_time > _as_utc(order.expires_at)
+            if is_overdue and actual_rate is not None:
+                recalc = recalculate_expired_paid(
+                    amount_rub=order.amount_rub,
+                    rate_locked=order.rate_locked,
+                    rate_actual=actual_rate,
+                    frozen_usdt=order.amount_usdt,
+                    merchant_fee_rate=merchant.fee_rate,
+                    trader_spread_rate=trader.spread_rate,
+                )
+                merchant_payout = recalc.merchant_payout_usdt
+                platform_fee = recalc.platform_fee_usdt
+                trader_spread = recalc.trader_spread_usdt
+                delta = recalc.delta_usdt
+            else:
+                merchant_payout = quantize_usdt(
+                    order.amount_usdt - order.platform_fee_usdt
+                )
+                platform_fee = order.platform_fee_usdt
+                trader_spread = order.trader_spread_usdt
+                delta = ZERO_USDT
 
-        await settle_paid_order(
-            session,
-            order_id=order.id,
-            trader_id=trader.id,
-            merchant_id=merchant.id,
-            frozen_usdt=order.amount_usdt,
-            merchant_payout_usdt=merchant_payout,
-            platform_fee_usdt=platform_fee,
-            trader_spread_usdt=trader_spread,
-            extra_delta_usdt=delta,
-            idempotency_key=f"dispute:{dispute.id}:paid",
-        )
+            await settle_paid_order(
+                session,
+                order_id=order.id,
+                trader_id=trader.id,
+                merchant_id=merchant.id,
+                frozen_usdt=order.amount_usdt,
+                merchant_payout_usdt=merchant_payout,
+                platform_fee_usdt=platform_fee,
+                trader_spread_usdt=trader_spread,
+                extra_delta_usdt=delta,
+                idempotency_key=f"dispute:{dispute.id}:paid",
+            )
         order.status = OrderStatus.PAID.value
     else:
-        # Resolved_Penalty: force payout to merchant without spread + fine trader & ban
-        merchant_payout = quantize_usdt(order.amount_usdt - order.platform_fee_usdt)
-        await settle_paid_order(
-            session,
-            order_id=order.id,
-            trader_id=trader.id,
-            merchant_id=merchant.id,
-            frozen_usdt=order.amount_usdt,
-            merchant_payout_usdt=merchant_payout,
-            platform_fee_usdt=order.platform_fee_usdt,
-            trader_spread_usdt=ZERO_USDT,
-            idempotency_key=f"dispute:{dispute.id}:penalty_settle",
-        )
+        # Resolved_Penalty: merchant receives/keeps payout without trader spread + fine trader & ban
+        if not already_settled:
+            merchant_payout = quantize_usdt(order.amount_usdt - order.platform_fee_usdt)
+            await settle_paid_order(
+                session,
+                order_id=order.id,
+                trader_id=trader.id,
+                merchant_id=merchant.id,
+                frozen_usdt=order.amount_usdt,
+                merchant_payout_usdt=merchant_payout,
+                platform_fee_usdt=order.platform_fee_usdt,
+                trader_spread_usdt=ZERO_USDT,
+                idempotency_key=f"dispute:{dispute.id}:penalty_settle",
+            )
+        else:
+            # Order was already settled and merchant was paid; claw back trader spread to platform fee
+            if order.trader_spread_usdt > ZERO_USDT:
+                trader_avail = await get_or_create_account(
+                    session,
+                    account_type=AccountType.TRADER_AVAILABLE,
+                    owner_type=OwnerType.TRADER,
+                    owner_id=trader.id,
+                )
+                fee_acc = await get_or_create_account(
+                    session,
+                    account_type=AccountType.PLATFORM_FEE,
+                    owner_type=OwnerType.PLATFORM,
+                    owner_id=None,
+                )
+                clawback = min(trader_avail.balance_usdt, order.trader_spread_usdt)
+                if clawback > ZERO_USDT:
+                    await post_transaction(
+                        session,
+                        lines=[
+                            LedgerLine(
+                                trader_avail.id, LedgerDirection.DEBIT, clawback
+                            ),
+                            LedgerLine(fee_acc.id, LedgerDirection.CREDIT, clawback),
+                        ],
+                        reference_type=LedgerReferenceType.DISPUTE,
+                        reference_id=order.id,
+                        idempotency_key=f"dispute:{dispute.id}:clawback_spread",
+                    )
         fine = quantize_usdt(penalty_usdt)
         if fine > ZERO_USDT:
             avail = await get_or_create_account(

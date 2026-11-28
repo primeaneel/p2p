@@ -21,6 +21,8 @@ from p2p_api.db.models import (
     TraderBankAccount,
     TraderCancellation,
     WebhookDelivery,
+    Withdrawal,
+    WithdrawalStatus,
 )
 from p2p_api.db.redis import get_redis_client
 from p2p_api.db.session import get_session_factory
@@ -158,6 +160,36 @@ async def offline_depleted_traders(
     return len(rows)
 
 
+async def monitor_stale_withdrawals(
+    session: AsyncSession, *, max_pending_hours: int = 24, now: datetime
+) -> int:
+    """Detect pending withdrawals exceeding settlement SLA (24h) and log structured warning."""
+    cutoff = now - timedelta(hours=max_pending_hours)
+    stmt = (
+        select(Withdrawal)
+        .where(
+            Withdrawal.status == WithdrawalStatus.PENDING.value,
+            Withdrawal.created_at <= cutoff,
+        )
+        .limit(100)
+    )
+    stale_withdrawals = list((await session.execute(stmt)).scalars().all())
+    for w in stale_withdrawals:
+        logger.warning(
+            "Pending withdrawal exceeds settlement SLA",
+            extra={
+                "extra_fields": {
+                    "withdrawal_id": str(w.id),
+                    "owner_type": w.owner_type,
+                    "owner_id": str(w.owner_id),
+                    "amount_usdt": str(w.amount_usdt),
+                    "created_at": w.created_at.isoformat(),
+                }
+            },
+        )
+    return len(stale_withdrawals)
+
+
 async def refresh_exchange_rate_cache(
     *,
     settings: Settings | None = None,
@@ -197,6 +229,7 @@ async def run_maintenance_cycle() -> dict[str, Any]:
         depleted_traders_offlined = await offline_depleted_traders(
             session, min_balance_usdt=settings.trader_min_available_usdt
         )
+        stale_withdrawals = await monitor_stale_withdrawals(session, now=now)
 
     return {
         "daily_limits_reset": daily_limits_reset,
@@ -204,6 +237,7 @@ async def run_maintenance_cycle() -> dict[str, Any]:
         "cancellations_cleaned": cancellations_cleaned,
         "webhooks_pruned": webhooks_pruned,
         "depleted_traders_offlined": depleted_traders_offlined,
+        "stale_withdrawals": stale_withdrawals,
     }
 
 

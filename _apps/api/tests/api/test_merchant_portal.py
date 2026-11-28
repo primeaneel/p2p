@@ -299,3 +299,77 @@ async def test_owner_withdrawals_totp_whitelist_and_cooldown(
     assert failed_w.status == "failed"
 
     assert_ledger_zero_sum(test_env.sync_session)
+
+
+def test_merchant_portal_get_order_by_id(test_env: TestEnv) -> None:
+    merchant = Merchant(
+        id=uuid4(),
+        name="Portal Shop Detail",
+        api_key="pk_portal_det_01",
+        api_secret="sk_portal_sec_det_01",
+        fee_rate=Decimal("0.020000"),
+        is_active=True,
+    )
+    test_env.sync_session.add(merchant)
+    test_env.sync_session.commit()
+
+    body = json.dumps(
+        {
+            "merchant_order_id": "m-portal-det-001",
+            "amount_rub": "3000.00",
+            "qr_payload": "https://qr.nspk.ru/AD1000PORTALDET01?sum=300000",
+            "webhook_url": "https://merchant.example/wh",
+        }
+    ).encode("utf-8")
+    create_resp = test_env.client.post(
+        "/v1/orders/create",
+        content=body,
+        headers=sign_headers(merchant.api_key, merchant.api_secret, body),
+    )
+    assert create_resp.status_code == 201
+    order_id = create_resp.json()["order_id"]
+
+    resp = test_env.client.get(
+        f"/v1/merchant/orders/{order_id}",
+        headers=sign_headers(merchant.api_key, merchant.api_secret, b""),
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["order_id"] == order_id
+    assert data["merchant_order_id"] == "m-portal-det-001"
+    assert data["amount_rub"] == "3000.00"
+    assert data["status"] == "created"
+
+
+def test_merchant_profile_and_balances(test_env: TestEnv) -> None:
+    merchant = Merchant(
+        id=uuid4(),
+        name="Merchant Profile Corp",
+        api_key="pk_merchant_prof_01",
+        api_secret="sk_merchant_prof_sec_01",
+        fee_rate=Decimal("0.025000"),
+        is_active=True,
+    )
+    test_env.sync_session.add(merchant)
+    test_env.sync_session.commit()
+
+    headers = sign_headers(merchant.api_key, merchant.api_secret, b"")
+
+    # 1. Check profile endpoint
+    prof_resp = test_env.client.get("/v1/merchant/profile", headers=headers)
+    assert prof_resp.status_code == 200
+    prof = prof_resp.json()
+    assert prof["merchant_id"] == str(merchant.id)
+    assert prof["name"] == "Merchant Profile Corp"
+    assert prof["fee_rate"] == "0.025000"
+    assert prof["is_active"] is True
+    assert prof["available_usdt"] == "0.000000"
+    assert prof["frozen_usdt"] == "0.000000"
+    assert prof["has_totp_enabled"] is False
+
+    # 2. Check balances endpoint
+    bal_resp = test_env.client.get("/v1/merchant/balances", headers=headers)
+    assert bal_resp.status_code == 200
+    bal = bal_resp.json()
+    assert bal["available_usdt"] == "0.000000"
+    assert bal["frozen_usdt"] == "0.000000"

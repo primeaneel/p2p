@@ -118,6 +118,21 @@ async def set_trader_shift(
             raise InsufficientBalanceError(
                 f"Minimum available balance {settings.trader_min_available_usdt} USDT required to go online"
             )
+        active_bank = (
+            await session.execute(
+                select(TraderBankAccount.id)
+                .where(
+                    TraderBankAccount.trader_id == trader.id,
+                    TraderBankAccount.is_active.is_(True),
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if active_bank is None:
+            raise InvalidOrderStateError(
+                "At least one active bank account is required to go online"
+            )
+
         trader.consecutive_skips = 0
         trader.insurance_locked_until = None
     else:

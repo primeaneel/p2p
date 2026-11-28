@@ -24,6 +24,7 @@ from p2p_api.db.models import (
     OrderStatus,
     OwnerType,
     Receipt,
+    ReceiptVerificationStatus,
     WebhookDelivery,
     Withdrawal,
     WithdrawalStatus,
@@ -286,3 +287,54 @@ async def list_audit_logs(
         stmt = stmt.where(AuditLog.action == action)
     stmt = stmt.order_by(AuditLog.created_at.desc()).limit(limit)
     return list((await session.execute(stmt)).scalars().all())
+
+
+async def list_admin_orders(
+    session: AsyncSession,
+    *,
+    status_filter: str | None = None,
+    merchant_id: UUID | None = None,
+    trader_id: UUID | None = None,
+    limit: int = 50,
+) -> list[Order]:
+    """Query orders across the platform with optional filters for admin management."""
+    stmt = select(Order)
+    if status_filter:
+        stmt = stmt.where(Order.status == status_filter.strip().lower())
+    if merchant_id is not None:
+        stmt = stmt.where(Order.merchant_id == merchant_id)
+    if trader_id is not None:
+        stmt = stmt.where(Order.trader_id == trader_id)
+    stmt = stmt.order_by(Order.created_at.desc()).limit(limit)
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def get_admin_order(
+    session: AsyncSession,
+    *,
+    settings: Settings,
+    order_id: UUID,
+) -> tuple[Order, str | None]:
+    """Fetch order details and generate receipt presigned URL if verified receipt exists."""
+    stmt = select(Order).where(Order.id == order_id)
+    order = (await session.execute(stmt)).scalar_one_or_none()
+    if order is None:
+        raise ResourceNotFoundError("Order not found")
+
+    receipt_url: str | None = None
+    receipt = (
+        await session.execute(
+            select(Receipt)
+            .where(
+                Receipt.order_id == order.id,
+                Receipt.verification_status == ReceiptVerificationStatus.VERIFIED.value,
+            )
+            .order_by(Receipt.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if receipt is not None:
+        storage = S3ReceiptStorage(settings)
+        receipt_url = await storage.get_presigned_receipt_url(receipt.storage_key)
+
+    return order, receipt_url

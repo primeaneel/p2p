@@ -10,6 +10,7 @@ from p2p_domain.enums import OwnerType
 
 from p2p_api.api.deps import AuthAdminDep, DbSessionDep, RedisDep, SettingsDep
 from p2p_api.api.schemas import (
+    AdminOrderDetailResponse,
     AuditLogResponse,
     DisputeDetailResponse,
     DisputeMessageResponse,
@@ -28,6 +29,7 @@ from p2p_api.api.schemas import (
     WithdrawalResponse,
 )
 from p2p_api.api.v1._mappers import (
+    to_admin_order_detail_response,
     to_audit_log_response,
     to_dispute_message_response,
     to_trader_order_summary,
@@ -36,8 +38,10 @@ from p2p_api.api.v1._mappers import (
 )
 from p2p_api.db.redis import is_maintenance_mode
 from p2p_api.services.admin import (
+    get_admin_order,
     get_dispute_details,
     get_platform_pnl_report,
+    list_admin_orders,
     list_audit_logs,
     list_disputes,
     set_maintenance_mode,
@@ -47,6 +51,7 @@ from p2p_api.services.finance_ops import (
     confirm_withdrawal,
     deposit_owner_usdt,
     fail_withdrawal,
+    list_withdrawals,
 )
 from p2p_api.services.orders import (
     add_dispute_message,
@@ -305,6 +310,58 @@ async def admin_fail_withdrawal(
         canceled=payload.canceled,
     )
     return to_withdrawal_response(withdrawal)
+
+
+@router.get("/withdrawals", response_model=list[WithdrawalResponse])
+async def admin_list_withdrawals(
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+    owner_type: Annotated[OwnerType | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[WithdrawalResponse]:
+    """List recent withdrawals across all traders and merchants for admin management."""
+    rows = await list_withdrawals(
+        session,
+        status_filter=status_filter,
+        owner_type=owner_type,
+        limit=limit,
+    )
+    return [to_withdrawal_response(w) for w in rows]
+
+
+@router.get("/orders", response_model=list[AdminOrderDetailResponse])
+async def admin_list_orders(
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+    merchant_id: Annotated[UUID | None, Query()] = None,
+    trader_id: Annotated[UUID | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[AdminOrderDetailResponse]:
+    """List orders across the platform for admin oversight and search."""
+    orders = await list_admin_orders(
+        session,
+        status_filter=status_filter,
+        merchant_id=merchant_id,
+        trader_id=trader_id,
+        limit=limit,
+    )
+    return [to_admin_order_detail_response(o) for o in orders]
+
+
+@router.get("/orders/{order_id}", response_model=AdminOrderDetailResponse)
+async def admin_get_order(
+    order_id: UUID,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+) -> AdminOrderDetailResponse:
+    """Fetch order details with verified receipt presigned URL for admin oversight."""
+    order, receipt_url = await get_admin_order(
+        session, settings=settings, order_id=order_id
+    )
+    return to_admin_order_detail_response(order, receipt_url)
 
 
 @router.get("/reports/pnl", response_model=PlatformPnlResponse)

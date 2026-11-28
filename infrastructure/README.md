@@ -21,13 +21,17 @@
   автоматическим применением миграций `alembic upgrade head`;
 - **OpenTelemetry Collector** (`otel-collector:4317` gRPC, `:4318` HTTP) — сбор трейсов, метрик и
   логов от FastAPI и Celery;
-- **ELK Stack**:
+- **ELK Stack & Observability:**
   - **Elasticsearch** (`elasticsearch:9200`) — хранение индексов `p2p-traces`, `p2p-metrics`,
     `p2p-logs-*`;
   - **Logstash** (`logstash:8080` OTLP JSON HTTP, `logstash:5000` TCP JSON) — прием и маршрутизация
     логов из `otel-collector` в Elasticsearch;
   - **Kibana** (`kibana:5601`) — UI для поиска логов по `trace_id`, `order_id`, `merchant_id`,
-    `trader_id` и анализа трейсов.
+    `trader_id` и анализа трейсов;
+  - **Prometheus** (`prometheus:9090`) — сбор метрик из `otel-collector` (`:8889`), оценка алертов и
+    хранение временных рядов TSDB;
+  - **Grafana** (`grafana:3000`) — дашборды телеметрии платформы, SLA таймеров, очередей Celery и
+    состояния БД с авто-провижинингом источников данных (`Prometheus`, `Elasticsearch`).
 
 ## Запуск
 
@@ -46,3 +50,5 @@ docker compose -f infrastructure/docker-compose.yml exec api uv run --no-sync py
 - MinIO Console: `http://localhost:9001` (`minioadmin` / `minioadmin`)
 - Kibana: `http://localhost:5601`
 - Elasticsearch: `http://localhost:9200`
+- Prometheus: `http://localhost:9090`
+- Grafana: `http://localhost:3000` (логин: `admin`, пароль: `admin`)
