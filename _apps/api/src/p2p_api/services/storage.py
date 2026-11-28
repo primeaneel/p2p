@@ -34,6 +34,21 @@ class S3ReceiptStorage:
         resolved_receipt_id = receipt_id or uuid4()
         return f"receipts/{order_id}/{resolved_receipt_id}.pdf"
 
+    @staticmethod
+    def build_dispute_attachment_key(
+        order_id: UUID,
+        filename: str,
+        attachment_id: UUID | None = None,
+    ) -> str:
+        """Build private S3 object key for a dispute evidence attachment."""
+        resolved_id = attachment_id or uuid4()
+        safe_name = "".join(
+            ch for ch in filename if ch.isalnum() or ch in ("-", "_", ".")
+        ).strip(".")
+        if not safe_name:
+            safe_name = "attachment.bin"
+        return f"disputes/{order_id}/{resolved_id}_{safe_name[:64]}"
+
     def _put_object_sync(
         self,
         *,
@@ -64,6 +79,29 @@ class S3ReceiptStorage:
             storage_key=storage_key,
             content=pdf_bytes,
             content_type=mime_type,
+        )
+        return storage_key
+
+    async def upload_dispute_attachment(
+        self,
+        *,
+        order_id: UUID,
+        content: bytes,
+        content_type: str,
+        filename: str,
+        attachment_id: UUID | None = None,
+    ) -> str:
+        """Upload a dispute evidence file/video to private S3/MinIO storage."""
+        storage_key = self.build_dispute_attachment_key(
+            order_id=order_id,
+            filename=filename,
+            attachment_id=attachment_id,
+        )
+        await asyncio.to_thread(
+            self._put_object_sync,
+            storage_key=storage_key,
+            content=content,
+            content_type=content_type,
         )
         return storage_key
 

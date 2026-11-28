@@ -37,7 +37,7 @@ services:
       - p2p-net
 
   minio:
-    image: minio/minio:latest
+    image: pgsty/silo:latest
     container_name: p2p-minio
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
@@ -49,7 +49,7 @@ services:
     volumes:
       - minio_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "silo", "healthcheck", "ready"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -57,7 +57,7 @@ services:
       - p2p-net
 
   minio-mc:
-    image: minio/mc:latest
+    image: pgsty/mc:latest
     container_name: p2p-minio-mc
     depends_on:
       minio:
@@ -143,6 +143,32 @@ services:
     networks:
       - p2p-net
 
+  mock-services:
+    build:
+      context: ..
+      dockerfile: infrastructure/mocks/Dockerfile
+    container_name: p2p-mock-services
+    environment:
+      MOCK_HOST: 0.0.0.0
+      MOCK_PORT: 8090
+      MOCK_INITIAL_RATE: ${MOCK_INITIAL_RATE:-90.000000}
+      MOCK_MERCHANT_SECRET: ${MOCK_MERCHANT_SECRET:-sk_dev_merchant_secret}
+    ports:
+      - "8090:8090"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - p2p-net
+
   api:
     build:
       context: ..
@@ -158,10 +184,12 @@ services:
     environment:
       P2P_ENVIRONMENT: ${P2P_ENVIRONMENT:-local}
       P2P_LOG_LEVEL: ${P2P_LOG_LEVEL:-INFO}
+      P2P_ADMIN_API_KEY: ${P2P_ADMIN_API_KEY:-adm_dev_secret_change_me}
       P2P_DATABASE_URL: ${P2P_DATABASE_URL:-postgresql+asyncpg://p2p:p2p@postgres:5432/p2p}
       P2P_REDIS_URL: ${P2P_REDIS_URL:-redis://redis:6379/0}
       P2P_CELERY_BROKER_URL: ${P2P_CELERY_BROKER_URL:-redis://redis:6379/1}
       P2P_CELERY_RESULT_BACKEND: ${P2P_CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+      P2P_RATE_PROVIDER_URL: ${P2P_RATE_PROVIDER_URL:-http://mock-services:8090/v1/rate/usdt-rub}
       P2P_S3_ENDPOINT_URL: ${P2P_S3_ENDPOINT_URL:-http://minio:9000}
       P2P_S3_PUBLIC_ENDPOINT_URL: ${P2P_S3_PUBLIC_ENDPOINT_URL:-http://localhost:9000}
       P2P_S3_ACCESS_KEY: ${P2P_S3_ACCESS_KEY:-minioadmin}
@@ -179,6 +207,8 @@ services:
         condition: service_healthy
       minio-mc:
         condition: service_completed_successfully
+      mock-services:
+        condition: service_healthy
       otel-collector:
         condition: service_started
     healthcheck:
@@ -214,10 +244,12 @@ services:
     environment:
       P2P_ENVIRONMENT: ${P2P_ENVIRONMENT:-local}
       P2P_LOG_LEVEL: ${P2P_LOG_LEVEL:-INFO}
+      P2P_ADMIN_API_KEY: ${P2P_ADMIN_API_KEY:-adm_dev_secret_change_me}
       P2P_DATABASE_URL: ${P2P_DATABASE_URL:-postgresql+asyncpg://p2p:p2p@postgres:5432/p2p}
       P2P_REDIS_URL: ${P2P_REDIS_URL:-redis://redis:6379/0}
       P2P_CELERY_BROKER_URL: ${P2P_CELERY_BROKER_URL:-redis://redis:6379/1}
       P2P_CELERY_RESULT_BACKEND: ${P2P_CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+      P2P_RATE_PROVIDER_URL: ${P2P_RATE_PROVIDER_URL:-http://mock-services:8090/v1/rate/usdt-rub}
       P2P_S3_ENDPOINT_URL: ${P2P_S3_ENDPOINT_URL:-http://minio:9000}
       P2P_S3_PUBLIC_ENDPOINT_URL: ${P2P_S3_PUBLIC_ENDPOINT_URL:-http://localhost:9000}
       P2P_S3_ACCESS_KEY: ${P2P_S3_ACCESS_KEY:-minioadmin}
@@ -233,6 +265,8 @@ services:
         condition: service_healthy
       minio-mc:
         condition: service_completed_successfully
+      mock-services:
+        condition: service_healthy
       otel-collector:
         condition: service_started
     networks:
@@ -257,10 +291,12 @@ services:
     environment:
       P2P_ENVIRONMENT: ${P2P_ENVIRONMENT:-local}
       P2P_LOG_LEVEL: ${P2P_LOG_LEVEL:-INFO}
+      P2P_ADMIN_API_KEY: ${P2P_ADMIN_API_KEY:-adm_dev_secret_change_me}
       P2P_DATABASE_URL: ${P2P_DATABASE_URL:-postgresql+asyncpg://p2p:p2p@postgres:5432/p2p}
       P2P_REDIS_URL: ${P2P_REDIS_URL:-redis://redis:6379/0}
       P2P_CELERY_BROKER_URL: ${P2P_CELERY_BROKER_URL:-redis://redis:6379/1}
       P2P_CELERY_RESULT_BACKEND: ${P2P_CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+      P2P_RATE_PROVIDER_URL: ${P2P_RATE_PROVIDER_URL:-http://mock-services:8090/v1/rate/usdt-rub}
       P2P_S3_ENDPOINT_URL: ${P2P_S3_ENDPOINT_URL:-http://minio:9000}
       P2P_S3_PUBLIC_ENDPOINT_URL: ${P2P_S3_PUBLIC_ENDPOINT_URL:-http://localhost:9000}
       P2P_S3_ACCESS_KEY: ${P2P_S3_ACCESS_KEY:-minioadmin}

@@ -28,3 +28,6 @@ p2p-observability = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/p2p_api"]
+
+[dependency-groups]
+dev = ["fakeredis>=2.41.0", "pytest-mock>=3.17.0"]

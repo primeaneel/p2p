@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     environment: str = "local"
     debug: bool = False
     log_level: str = "INFO"
+    admin_api_key: str = "adm_dev_secret_change_me"
 
     # PostgreSQL (SQLAlchemy + asyncpg)
     database_url: str = "postgresql+asyncpg://p2p:p2p@localhost:5432/p2p"
@@ -56,6 +57,12 @@ class Settings(BaseSettings):
 
     min_withdrawal_usdt: Decimal = Field(default=Decimal("50.000000"))
     default_network_fee_usdt: Decimal = Field(default=Decimal("1.500000"))
+    starter_min_order_rub: Decimal = Field(default=Decimal("1000.00"))
+    starter_max_order_rub: Decimal = Field(default=Decimal("15000.00"))
+    trader_min_available_usdt: Decimal = Field(default=Decimal("15.000000"))
+    trader_withdrawal_cooldown_hours: int = 24
+    whitelist_unlock_delay_hours: int = 24
+    insurance_lock_days: int = 5
 
     # Webhooks & S3/MinIO receipt storage
     webhook_timeout_seconds: float = 5.0

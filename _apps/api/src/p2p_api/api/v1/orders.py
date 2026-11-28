@@ -12,13 +12,18 @@ from p2p_api.api.deps import AuthMerchantDep, DbSessionDep, RedisDep, SettingsDe
 from p2p_api.api.schemas import (
     CreateOrderRequest,
     CreateOrderResponse,
+    DisputeMessageCreateRequest,
+    DisputeMessageResponse,
     OpenDisputeRequest,
     OpenDisputeResponse,
     OrderStatusResponse,
 )
+from p2p_api.db.models import OwnerType
 from p2p_api.services.orders import (
+    add_dispute_message,
     create_order,
     get_merchant_order,
+    list_dispute_messages,
     open_merchant_dispute,
 )
 from p2p_api.tasks.webhooks import enqueue_order_webhook
@@ -156,3 +161,69 @@ async def create_order_dispute(
         evidence_url=dispute.evidence_url,
         created_at=dispute.created_at,
     )
+
+
+@router.post(
+    "/{order_id}/dispute/messages",
+    response_model=DisputeMessageResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def post_merchant_dispute_message(
+    order_id: UUID,
+    auth: AuthMerchantDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+) -> DisputeMessageResponse:
+    """Append a merchant comment to an active dispute thread."""
+    try:
+        payload = DisputeMessageCreateRequest.model_validate_json(auth.raw_body)
+    except ValidationError as exc:
+        raise InvalidPayloadError(str(exc)) from exc
+
+    msg = await add_dispute_message(
+        session,
+        settings=settings,
+        order_id=order_id,
+        sender_type=OwnerType.MERCHANT.value,
+        sender_id=str(auth.merchant.id),
+        message=payload.message,
+        merchant_id=auth.merchant.id,
+    )
+    return DisputeMessageResponse(
+        message_id=msg.id,
+        dispute_id=msg.dispute_id,
+        sender_type=msg.sender_type,
+        sender_id=msg.sender_id,
+        message=msg.message,
+        attachment_storage_key=msg.attachment_storage_key,
+        created_at=msg.created_at,
+    )
+
+
+@router.get(
+    "/{order_id}/dispute/messages",
+    response_model=list[DisputeMessageResponse],
+)
+async def get_merchant_dispute_messages(
+    order_id: UUID,
+    auth: AuthMerchantDep,
+    session: DbSessionDep,
+) -> list[DisputeMessageResponse]:
+    """Fetch all messages from an order dispute thread for the merchant."""
+    messages = await list_dispute_messages(
+        session,
+        order_id=order_id,
+        merchant_id=auth.merchant.id,
+    )
+    return [
+        DisputeMessageResponse(
+            message_id=m.id,
+            dispute_id=m.dispute_id,
+            sender_type=m.sender_type,
+            sender_id=m.sender_id,
+            message=m.message,
+            attachment_storage_key=m.attachment_storage_key,
+            created_at=m.created_at,
+        )
+        for m in messages
+    ]

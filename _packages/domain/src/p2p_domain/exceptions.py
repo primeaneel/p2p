@@ -73,3 +73,62 @@ class MaintenanceModeError(ApiError):
 class InsufficientBalanceError(ApiError):
     def __init__(self, message: str = "Insufficient available balance") -> None:
         super().__init__(409, "INSUFFICIENT_BALANCE", message)
+
+
+class ForbiddenError(ApiError):
+    def __init__(self, message: str = "Operation forbidden") -> None:
+        super().__init__(403, "FORBIDDEN", message)
+
+
+class ResourceNotFoundError(ApiError):
+    def __init__(self, message: str = "Resource not found") -> None:
+        super().__init__(404, "NOT_FOUND", message)
+
+
+class TwoFactorRequiredError(ApiError):
+    def __init__(self, message: str = "Invalid or missing 2FA TOTP code") -> None:
+        super().__init__(403, "TWO_FACTOR_INVALID", message)
+
+
+class WhitelistLockedError(ApiError):
+    def __init__(
+        self,
+        message: str = "Withdrawal address is not whitelisted or still in 24h security lock",
+    ) -> None:
+        super().__init__(403, "WHITELIST_LOCKED", message)
+
+
+class WithdrawalPolicyError(ApiError):
+    def __init__(
+        self,
+        message: str = "Withdrawal violates minimum amount, fee, or frequency policy",
+    ) -> None:
+        super().__init__(422, "WITHDRAWAL_POLICY_VIOLATION", message)
+
+
+class TooManyCancellationsError(ApiError):
+    def __init__(
+        self, message: str = "Hourly order cancellation limit exceeded"
+    ) -> None:
+        super().__init__(429, "TOO_MANY_CANCELLATIONS", message)
+
+
+class BankLimitExceededError(ApiError):
+    def __init__(
+        self, message: str = "No active bank profile with sufficient daily limit"
+    ) -> None:
+        super().__init__(409, "BANK_LIMIT_EXCEEDED", message)
+
+
+class TraderOfflineError(ApiError):
+    def __init__(
+        self, message: str = "Trader must be online and unbanned to accept orders"
+    ) -> None:
+        super().__init__(409, "TRADER_OFFLINE", message)
+
+
+class OrderAmountOutOfTierLimitsError(ApiError):
+    def __init__(
+        self, message: str = "Order amount is outside Starter tier RUB limits"
+    ) -> None:
+        super().__init__(422, "ORDER_AMOUNT_OUT_OF_LIMITS", message)

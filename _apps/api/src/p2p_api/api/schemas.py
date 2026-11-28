@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
 from uuid import UUID
 
+from p2p_domain.enums import AccountType, DisputeVerdict
 from pydantic import BaseModel, BeforeValidator, Field, HttpUrl
 
 
@@ -28,6 +29,7 @@ def _parse_strict_decimal_string(value: Any) -> Decimal:
 
 
 StrictAmountRub = Annotated[Decimal, BeforeValidator(_parse_strict_decimal_string)]
+StrictDecimal = Annotated[Decimal, BeforeValidator(_parse_strict_decimal_string)]
 
 
 class ErrorDetail(BaseModel):
@@ -86,3 +88,235 @@ class OpenDisputeResponse(BaseModel):
     reason: str
     evidence_url: str | None
     created_at: datetime
+
+
+class DisputeMessageCreateRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+
+
+class DisputeMessageResponse(BaseModel):
+    message_id: UUID
+    dispute_id: UUID
+    sender_type: str
+    sender_id: str | None
+    message: str
+    attachment_storage_key: str | None
+    created_at: datetime
+
+
+class SetupTotpResponse(BaseModel):
+    secret: str
+    provisioning_uri: str
+
+
+class WhitelistAddressRequest(BaseModel):
+    address: str = Field(min_length=8, max_length=255)
+    totp_code: str = Field(min_length=6, max_length=6)
+
+
+class WhitelistAddressResponse(BaseModel):
+    whitelist_address: str
+    whitelist_unlock_at: datetime
+
+
+class WithdrawalCreateRequest(BaseModel):
+    target_address: str = Field(min_length=8, max_length=255)
+    amount_usdt: StrictDecimal
+    totp_code: str = Field(min_length=6, max_length=6)
+
+
+class WithdrawalResponse(BaseModel):
+    withdrawal_id: UUID
+    owner_type: str
+    owner_id: UUID
+    target_address: str
+    amount_usdt: str
+    network_fee_usdt: str
+    status: str
+    tx_hash: str | None
+    failure_reason: str | None
+    created_at: datetime
+    completed_at: datetime | None
+
+
+class TraderProfileResponse(BaseModel):
+    trader_id: UUID
+    name: str
+    is_online: bool
+    is_banned: bool
+    spread_rate: str
+    consecutive_skips: int
+    min_order_rub: str
+    max_order_rub: str
+    available_usdt: str
+    frozen_usdt: str
+    insurance_usdt: str
+    insurance_locked_until: datetime | None
+
+
+class TraderShiftRequest(BaseModel):
+    is_online: bool
+    min_order_rub: StrictAmountRub | None = None
+    max_order_rub: StrictAmountRub | None = None
+
+
+class TraderBankProfileRequest(BaseModel):
+    bank_name: str = Field(min_length=1, max_length=128)
+    account_label: str = Field(min_length=1, max_length=128)
+    daily_limit_rub: StrictAmountRub
+
+
+class TraderBankProfileResponse(BaseModel):
+    bank_account_id: UUID
+    bank_name: str
+    account_label: str
+    daily_limit_rub: str
+    daily_used_rub: str
+    is_active: bool
+
+
+class TraderOrderSummaryResponse(BaseModel):
+    order_id: UUID
+    status: str
+    amount_rub: str
+    amount_usdt: str
+    rate_locked: str
+    trader_spread_usdt: str
+    qr_payload: str
+    accepted_at: datetime | None
+    expires_at: datetime
+    receipt_buffer_until: datetime | None
+
+
+class TraderOrderQrResponse(BaseModel):
+    order_id: UUID
+    qr_payload: str
+    deep_link: str
+    amount_rub: str
+    expires_at: datetime
+
+
+class ReceiptSubmitResponse(BaseModel):
+    order_id: UUID
+    order_status: str
+    receipt_id: UUID
+    verification_status: str
+    failure_reason: str | None
+
+
+class PeriodAnalyticsResponse(BaseModel):
+    total_orders: int
+    paid_orders: int
+    conversion_rate: str
+    turnover_rub: str
+    turnover_usdt: str
+
+
+class MerchantAnalyticsResponse(BaseModel):
+    daily: PeriodAnalyticsResponse
+    monthly: PeriodAnalyticsResponse
+
+
+class MerchantBalancesResponse(BaseModel):
+    available_usdt: str
+    frozen_usdt: str
+
+
+class MaintenanceModeRequest(BaseModel):
+    enabled: bool
+
+
+class MaintenanceModeResponse(BaseModel):
+    maintenance_mode: bool
+
+
+class MerchantFeeRateUpdateRequest(BaseModel):
+    fee_rate: StrictDecimal
+
+
+class TraderDepositRequest(BaseModel):
+    amount_usdt: StrictDecimal
+    account_type: AccountType = AccountType.TRADER_AVAILABLE
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class TraderDepositResponse(BaseModel):
+    trader_id: UUID
+    account_type: str
+    balance_usdt: str
+
+
+class DisputeResolveRequest(BaseModel):
+    verdict: DisputeVerdict
+    actual_rate: StrictDecimal | None = None
+    penalty_usdt: StrictDecimal = Decimal("0.000000")
+
+
+class DisputeSummaryResponse(BaseModel):
+    dispute_id: UUID
+    order_id: UUID
+    opened_by: str
+    reason: str
+    verdict: str | None
+    created_at: datetime
+    resolved_at: datetime | None
+
+
+class ReceiptDetailResponse(BaseModel):
+    receipt_id: UUID
+    mime_type: str
+    pdf_producer: str | None
+    pdf_creator: str | None
+    parsed_amount_rub: str | None
+    parsed_paid_at: datetime | None
+    verification_status: str
+    failure_reason: str | None
+    receipt_url: str
+    created_at: datetime
+
+
+class AuditLogResponse(BaseModel):
+    audit_id: UUID
+    actor_type: str
+    actor_id: str | None
+    action: str
+    trace_id: str | None
+    order_id: UUID | None
+    merchant_id: UUID | None
+    trader_id: UUID | None
+    payload_sanitized: dict[str, Any]
+    created_at: datetime
+
+
+class DisputeDetailResponse(BaseModel):
+    dispute: DisputeSummaryResponse
+    order_id: UUID
+    order_status: str
+    amount_rub: str
+    amount_usdt: str
+    rate_locked: str
+    qr_payload: str
+    merchant_id: UUID
+    trader_id: UUID | None
+    receipts: list[ReceiptDetailResponse]
+    messages: list[DisputeMessageResponse]
+    audit_logs: list[AuditLogResponse]
+
+
+class WithdrawalConfirmRequest(BaseModel):
+    tx_hash: str = Field(min_length=4, max_length=255)
+
+
+class WithdrawalFailRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=512)
+    canceled: bool = False
+
+
+class PlatformPnlResponse(BaseModel):
+    paid_orders_count: int
+    total_volume_rub: str
+    total_volume_usdt: str
+    total_platform_fees_usdt: str
+    total_trader_spreads_usdt: str
+    total_withdrawal_fees_usdt: str
+    platform_fee_account_balance_usdt: str

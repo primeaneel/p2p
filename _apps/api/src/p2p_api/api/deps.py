@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -14,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from p2p_api.core.config import Settings, get_settings
-from p2p_api.db.models import Merchant
+from p2p_api.db.models import Merchant, Trader
 from p2p_api.db.redis import get_redis_client
 from p2p_api.db.session import get_db_session
 
@@ -25,6 +26,12 @@ class AuthenticatedRequest:
 
     merchant: Merchant
     raw_body: bytes
+
+
+async def get_request_settings(request: Request) -> Settings:
+    """Return application settings bound to app.state, falling back to env settings."""
+    app_settings: Settings | None = getattr(request.app.state, "settings", None)
+    return app_settings or get_settings()
 
 
 async def get_redis() -> Redis:
@@ -63,7 +70,41 @@ async def authenticate_merchant(
     return AuthenticatedRequest(merchant=merchant, raw_body=raw_body)
 
 
-SettingsDep = Annotated[Settings, Depends(get_settings)]
+async def authenticate_trader(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    x_trader_key: Annotated[str | None, Header(alias="X-Trader-Key")] = None,
+) -> Trader:
+    """Authenticate an active, non-banned trader via X-Trader-Key."""
+    if not x_trader_key:
+        raise UnauthorizedError("Missing X-Trader-Key header")
+
+    stmt = select(Trader).where(
+        Trader.api_key == x_trader_key,
+        Trader.is_banned.is_(False),
+    )
+    trader = (await session.execute(stmt)).scalar_one_or_none()
+    if trader is None:
+        raise UnauthorizedError("Invalid or banned trader API key")
+
+    bind_log_context(trader_id=str(trader.id))
+    return trader
+
+
+async def authenticate_admin(
+    settings: Annotated[Settings, Depends(get_request_settings)],
+    x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
+) -> str:
+    """Authenticate admin/arbiter requests via constant-time X-Admin-Key verification."""
+    if not x_admin_key or not hmac.compare_digest(
+        x_admin_key.strip(), settings.admin_api_key
+    ):
+        raise UnauthorizedError("Invalid or missing X-Admin-Key")
+    return "admin"
+
+
+SettingsDep = Annotated[Settings, Depends(get_request_settings)]
 DbSessionDep = Annotated[AsyncSession, Depends(get_db_session)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
 AuthMerchantDep = Annotated[AuthenticatedRequest, Depends(authenticate_merchant)]
+AuthTraderDep = Annotated[Trader, Depends(authenticate_trader)]
+AuthAdminDep = Annotated[str, Depends(authenticate_admin)]

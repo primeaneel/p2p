@@ -1,0 +1,274 @@
+"""Admin & Dispute Resolution Center service: maintenance mode, tariffs, P&L, and audit."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from uuid import UUID
+
+from p2p_domain.exceptions import InvalidPayloadError, ResourceNotFoundError
+from p2p_domain.finance import ZERO_USDT, quantize_rub, quantize_usdt
+from redis.asyncio import Redis
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from p2p_api.core.config import Settings
+from p2p_api.db.models import (
+    Account,
+    AccountType,
+    AuditLog,
+    Dispute,
+    DisputeMessage,
+    Merchant,
+    Order,
+    OrderStatus,
+    OwnerType,
+    Receipt,
+    Withdrawal,
+    WithdrawalStatus,
+)
+from p2p_api.db.redis import MAINTENANCE_MODE_KEY, is_maintenance_mode
+from p2p_api.services.audit import record_audit_log
+from p2p_api.services.storage import S3ReceiptStorage
+
+
+@dataclass(frozen=True, slots=True)
+class DisputeDetails:
+    dispute: Dispute
+    order: Order
+    receipts: list[Receipt]
+    receipt_urls: dict[UUID, str]
+    messages: list[DisputeMessage]
+    audit_logs: list[AuditLog]
+
+
+@dataclass(frozen=True, slots=True)
+class PlatformPnlReport:
+    paid_orders_count: int
+    total_volume_rub: Decimal
+    total_volume_usdt: Decimal
+    total_platform_fees_usdt: Decimal
+    total_trader_spreads_usdt: Decimal
+    total_withdrawal_fees_usdt: Decimal
+    platform_fee_account_balance_usdt: Decimal
+
+
+async def set_maintenance_mode(
+    session: AsyncSession,
+    *,
+    redis_client: Redis,
+    enabled: bool,
+) -> bool:
+    """Enable or disable global system:maintenance_mode flag in Redis."""
+    await redis_client.set(MAINTENANCE_MODE_KEY, "1" if enabled else "0")
+    await record_audit_log(
+        session,
+        actor_type="admin",
+        actor_id="admin",
+        action="system.maintenance_mode_changed",
+        payload={"enabled": enabled},
+    )
+    await session.commit()
+    return await is_maintenance_mode(redis_client)
+
+
+async def update_merchant_fee_rate(
+    session: AsyncSession,
+    *,
+    merchant_id: UUID,
+    fee_rate: Decimal,
+) -> Merchant:
+    """Update individual merchant commission rate ([MVP])."""
+    normalized = quantize_usdt(fee_rate)
+    if normalized < ZERO_USDT or normalized >= Decimal("1.000000"):
+        raise InvalidPayloadError("fee_rate must be between 0 and 1")
+
+    merchant = (
+        await session.execute(
+            select(Merchant).where(Merchant.id == merchant_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if merchant is None:
+        raise ResourceNotFoundError("Merchant not found")
+
+    old_rate = merchant.fee_rate
+    merchant.fee_rate = normalized
+    await record_audit_log(
+        session,
+        actor_type="admin",
+        actor_id="admin",
+        action="merchant.fee_rate_updated",
+        merchant_id=merchant.id,
+        payload={"old_fee_rate": str(old_rate), "new_fee_rate": str(normalized)},
+    )
+    await session.commit()
+    await session.refresh(merchant)
+    return merchant
+
+
+async def list_disputes(
+    session: AsyncSession,
+    *,
+    unresolved_only: bool = True,
+    limit: int = 50,
+) -> list[Dispute]:
+    """List disputes for the Dispute Resolution Center."""
+    stmt = select(Dispute)
+    if unresolved_only:
+        stmt = stmt.where(Dispute.verdict.is_(None))
+    stmt = stmt.order_by(Dispute.created_at.desc()).limit(limit)
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def get_dispute_details(
+    session: AsyncSession,
+    *,
+    settings: Settings,
+    order_id: UUID,
+) -> DisputeDetails:
+    """Fetch full split-screen dispute view: order, QR, PDF receipts, chat, and timeline."""
+    order = (
+        await session.execute(select(Order).where(Order.id == order_id))
+    ).scalar_one_or_none()
+    if order is None:
+        raise ResourceNotFoundError("Order not found")
+
+    dispute = (
+        await session.execute(select(Dispute).where(Dispute.order_id == order.id))
+    ).scalar_one_or_none()
+    if dispute is None:
+        raise ResourceNotFoundError("Dispute not found")
+
+    receipts = list(
+        (
+            await session.execute(
+                select(Receipt)
+                .where(Receipt.order_id == order.id)
+                .order_by(Receipt.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    storage = S3ReceiptStorage(settings)
+    receipt_urls: dict[UUID, str] = {}
+    for receipt in receipts:
+        receipt_urls[receipt.id] = await storage.get_presigned_receipt_url(
+            receipt.storage_key
+        )
+
+    messages = list(
+        (
+            await session.execute(
+                select(DisputeMessage)
+                .where(DisputeMessage.dispute_id == dispute.id)
+                .order_by(DisputeMessage.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    audit_logs = list(
+        (
+            await session.execute(
+                select(AuditLog)
+                .where(AuditLog.order_id == order.id)
+                .order_by(AuditLog.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return DisputeDetails(
+        dispute=dispute,
+        order=order,
+        receipts=receipts,
+        receipt_urls=receipt_urls,
+        messages=messages,
+        audit_logs=audit_logs,
+    )
+
+
+async def get_platform_pnl_report(session: AsyncSession) -> PlatformPnlReport:
+    """Calculate platform P&L summary from settled orders, completed withdrawals, and fee account."""
+    paid_orders = list(
+        (
+            await session.execute(
+                select(Order).where(Order.status == OrderStatus.PAID.value)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    completed_withdrawals = list(
+        (
+            await session.execute(
+                select(Withdrawal).where(
+                    Withdrawal.status == WithdrawalStatus.COMPLETED.value
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    fee_account = (
+        await session.execute(
+            select(Account).where(
+                Account.account_type == AccountType.PLATFORM_FEE.value,
+                Account.owner_key == OwnerType.PLATFORM.value,
+            )
+        )
+    ).scalar_one_or_none()
+
+    total_rub = quantize_rub(
+        sum((o.amount_rub for o in paid_orders), start=Decimal("0.00"))
+    )
+    total_usdt = quantize_usdt(
+        sum((o.amount_usdt for o in paid_orders), start=ZERO_USDT)
+    )
+    total_fees = quantize_usdt(
+        sum((o.platform_fee_usdt for o in paid_orders), start=ZERO_USDT)
+    )
+    total_spreads = quantize_usdt(
+        sum((o.trader_spread_usdt for o in paid_orders), start=ZERO_USDT)
+    )
+    total_withdrawal_fees = quantize_usdt(
+        sum((w.network_fee_usdt for w in completed_withdrawals), start=ZERO_USDT)
+    )
+    fee_balance = fee_account.balance_usdt if fee_account is not None else ZERO_USDT
+
+    return PlatformPnlReport(
+        paid_orders_count=len(paid_orders),
+        total_volume_rub=total_rub,
+        total_volume_usdt=total_usdt,
+        total_platform_fees_usdt=total_fees,
+        total_trader_spreads_usdt=total_spreads,
+        total_withdrawal_fees_usdt=total_withdrawal_fees,
+        platform_fee_account_balance_usdt=fee_balance,
+    )
+
+
+async def list_audit_logs(
+    session: AsyncSession,
+    *,
+    order_id: UUID | None = None,
+    trace_id: str | None = None,
+    merchant_id: UUID | None = None,
+    trader_id: UUID | None = None,
+    action: str | None = None,
+    limit: int = 100,
+) -> list[AuditLog]:
+    """Query append-only audit logs with optional contextual filters."""
+    stmt = select(AuditLog)
+    if order_id is not None:
+        stmt = stmt.where(AuditLog.order_id == order_id)
+    if trace_id is not None:
+        stmt = stmt.where(AuditLog.trace_id == trace_id)
+    if merchant_id is not None:
+        stmt = stmt.where(AuditLog.merchant_id == merchant_id)
+    if trader_id is not None:
+        stmt = stmt.where(AuditLog.trader_id == trader_id)
+    if action is not None:
+        stmt = stmt.where(AuditLog.action == action)
+    stmt = stmt.order_by(AuditLog.created_at.desc()).limit(limit)
+    return list((await session.execute(stmt)).scalars().all())

@@ -14,7 +14,10 @@ from p2p_api.core.config import get_settings
 from p2p_api.db.models import Dispute, Order, OrderStatus, OwnerType
 from p2p_api.db.session import get_session_factory
 from p2p_api.services.audit import record_audit_log
-from p2p_api.services.orders import reroute_or_expire_processing_order
+from p2p_api.services.orders import (
+    dispatch_order_status_webhook,
+    reroute_or_expire_processing_order,
+)
 from p2p_api.tasks.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
@@ -47,6 +50,9 @@ async def _expire_unclaimed_created_orders(
         )
     if orders:
         await session.commit()
+        settings = get_settings()
+        for order in orders:
+            await dispatch_order_status_webhook(session, settings=settings, order=order)
     return len(orders)
 
 
@@ -65,12 +71,15 @@ async def _handle_expired_processing_orders(
     order_ids = list((await session.execute(stmt)).scalars().all())
     processed = 0
     for order_id in order_ids:
-        await reroute_or_expire_processing_order(
+        updated_order = await reroute_or_expire_processing_order(
             session,
             settings=settings,
             order_id=order_id,
             actor_type=OwnerType.SYSTEM.value,
             now=now,
+        )
+        await dispatch_order_status_webhook(
+            session, settings=settings, order=updated_order
         )
         processed += 1
     return processed
@@ -107,10 +116,13 @@ async def _handle_awaiting_receipt_timeouts(
         )
     if orders:
         await session.commit()
+        for order in orders:
+            await dispatch_order_status_webhook(session, settings=settings, order=order)
     return len(orders)
 
 
 async def _handle_on_hold_timeouts(session: AsyncSession, *, now: datetime) -> int:
+    settings = get_settings()
     stmt = (
         select(Order)
         .where(
@@ -122,7 +134,7 @@ async def _handle_on_hold_timeouts(session: AsyncSession, *, now: datetime) -> i
         .limit(100)
     )
     orders = list((await session.execute(stmt)).scalars().all())
-    escalated = 0
+    escalated_orders: list[Order] = []
     for order in orders:
         assert_transition_allowed(OrderStatus.ON_HOLD, OrderStatus.DISPUTE)
         existing_dispute = (
@@ -149,10 +161,12 @@ async def _handle_on_hold_timeouts(session: AsyncSession, *, now: datetime) -> i
             trader_id=order.trader_id,
             payload={"reason": "on_hold_timeout"},
         )
-        escalated += 1
-    if escalated:
+        escalated_orders.append(order)
+    if escalated_orders:
         await session.commit()
-    return escalated
+        for order in escalated_orders:
+            await dispatch_order_status_webhook(session, settings=settings, order=order)
+    return len(escalated_orders)
 
 
 async def run_order_timers_cycle() -> dict[str, int]:

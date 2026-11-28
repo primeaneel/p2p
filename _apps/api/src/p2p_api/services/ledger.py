@@ -380,3 +380,152 @@ async def re_reserve_from_available_or_insurance(
         reference_id=order_id,
         idempotency_key=idempotency_key,
     )
+
+
+def _owner_account_types(owner_type: OwnerType) -> tuple[AccountType, AccountType]:
+    if owner_type == OwnerType.TRADER:
+        return AccountType.TRADER_AVAILABLE, AccountType.TRADER_FROZEN
+    if owner_type == OwnerType.MERCHANT:
+        return AccountType.MERCHANT_AVAILABLE, AccountType.MERCHANT_FROZEN
+    raise ValueError(f"Unsupported balance owner_type: {owner_type.value}")
+
+
+async def deposit_to_account(
+    session: AsyncSession,
+    *,
+    owner_type: OwnerType,
+    owner_id: UUID,
+    account_type: AccountType,
+    amount_usdt: Decimal,
+    reference_id: UUID,
+    idempotency_key: str,
+) -> UUID | None:
+    """Credit an owner's available or insurance account from external_settlement."""
+    external = await get_or_create_account(
+        session,
+        account_type=AccountType.EXTERNAL_SETTLEMENT,
+        owner_type=OwnerType.EXTERNAL,
+        owner_id=None,
+    )
+    target = await get_or_create_account(
+        session,
+        account_type=account_type,
+        owner_type=owner_type,
+        owner_id=owner_id,
+    )
+    return await post_transaction(
+        session,
+        lines=[
+            LedgerLine(external.id, LedgerDirection.DEBIT, amount_usdt),
+            LedgerLine(target.id, LedgerDirection.CREDIT, amount_usdt),
+        ],
+        reference_type=LedgerReferenceType.DEPOSIT,
+        reference_id=reference_id,
+        idempotency_key=idempotency_key,
+    )
+
+
+async def reserve_withdrawal_escrow(
+    session: AsyncSession,
+    *,
+    owner_type: OwnerType,
+    owner_id: UUID,
+    withdrawal_id: UUID,
+    amount_usdt: Decimal,
+    idempotency_key: str,
+) -> UUID | None:
+    """Move withdrawal amount_usdt from <owner>_available to <owner>_frozen."""
+    avail_type, frozen_type = _owner_account_types(owner_type)
+    available = await get_or_create_account(
+        session, account_type=avail_type, owner_type=owner_type, owner_id=owner_id
+    )
+    frozen = await get_or_create_account(
+        session, account_type=frozen_type, owner_type=owner_type, owner_id=owner_id
+    )
+    return await post_transaction(
+        session,
+        lines=[
+            LedgerLine(available.id, LedgerDirection.DEBIT, amount_usdt),
+            LedgerLine(frozen.id, LedgerDirection.CREDIT, amount_usdt),
+        ],
+        reference_type=LedgerReferenceType.WITHDRAWAL,
+        reference_id=withdrawal_id,
+        idempotency_key=idempotency_key,
+    )
+
+
+async def complete_withdrawal_escrow(
+    session: AsyncSession,
+    *,
+    owner_type: OwnerType,
+    owner_id: UUID,
+    withdrawal_id: UUID,
+    amount_usdt: Decimal,
+    network_fee_usdt: Decimal,
+    idempotency_key: str,
+) -> UUID | None:
+    """Settle confirmed withdrawal: debit <owner>_frozen, credit external & platform_fee."""
+    _, frozen_type = _owner_account_types(owner_type)
+    frozen = await get_or_create_account(
+        session, account_type=frozen_type, owner_type=owner_type, owner_id=owner_id
+    )
+    external = await get_or_create_account(
+        session,
+        account_type=AccountType.EXTERNAL_SETTLEMENT,
+        owner_type=OwnerType.EXTERNAL,
+        owner_id=None,
+    )
+    platform_fee = await get_or_create_account(
+        session,
+        account_type=AccountType.PLATFORM_FEE,
+        owner_type=OwnerType.PLATFORM,
+        owner_id=None,
+    )
+    net_amount = quantize_usdt(amount_usdt - network_fee_usdt)
+    if net_amount <= ZERO_USDT:
+        raise ValueError("Withdrawal amount must exceed network_fee_usdt")
+
+    lines = [
+        LedgerLine(frozen.id, LedgerDirection.DEBIT, amount_usdt),
+        LedgerLine(external.id, LedgerDirection.CREDIT, net_amount),
+    ]
+    if network_fee_usdt > ZERO_USDT:
+        lines.append(
+            LedgerLine(platform_fee.id, LedgerDirection.CREDIT, network_fee_usdt)
+        )
+    return await post_transaction(
+        session,
+        lines=lines,
+        reference_type=LedgerReferenceType.WITHDRAWAL,
+        reference_id=withdrawal_id,
+        idempotency_key=idempotency_key,
+    )
+
+
+async def release_withdrawal_escrow(
+    session: AsyncSession,
+    *,
+    owner_type: OwnerType,
+    owner_id: UUID,
+    withdrawal_id: UUID,
+    amount_usdt: Decimal,
+    idempotency_key: str,
+) -> UUID | None:
+    """Return reserved withdrawal funds from <owner>_frozen back to <owner>_available."""
+    avail_type, frozen_type = _owner_account_types(owner_type)
+    frozen = await get_or_create_account(
+        session, account_type=frozen_type, owner_type=owner_type, owner_id=owner_id
+    )
+    available = await get_or_create_account(
+        session, account_type=avail_type, owner_type=owner_type, owner_id=owner_id
+    )
+    return await post_transaction(
+        session,
+        lines=[
+            LedgerLine(frozen.id, LedgerDirection.DEBIT, amount_usdt),
+            LedgerLine(available.id, LedgerDirection.CREDIT, amount_usdt),
+        ],
+        reference_type=LedgerReferenceType.WITHDRAWAL,
+        reference_id=withdrawal_id,
+        idempotency_key=idempotency_key,
+    )

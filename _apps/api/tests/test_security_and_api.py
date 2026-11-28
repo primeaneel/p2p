@@ -4,18 +4,22 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
-from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
+import fakeredis
+import httpx
+import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 from p2p_api.api.deps import AuthenticatedRequest, authenticate_merchant, get_redis
 from p2p_api.core.config import Settings
 from p2p_api.db.models import Merchant, Order, OrderStatus
+from p2p_api.db.redis import MAINTENANCE_MODE_KEY
 from p2p_api.db.session import get_db_session
 from p2p_api.main import create_app
+from p2p_api.services.rate_provider import RATE_CACHE_KEY, RateProvider
 from p2p_api.tasks.webhooks import WEBHOOK_RETRY_DELAYS_SECONDS
+from pytest_mock import MockerFixture
 
 
 def _make_test_merchant() -> Merchant:
@@ -41,14 +45,14 @@ def test_health_live_endpoint() -> None:
     assert resp.json() == {"status": "ok", "checks": {"api": "up"}}
 
 
-def test_hmac_auth_runs_before_body_deserialization() -> None:
+def test_hmac_auth_runs_before_body_deserialization(mocker: MockerFixture) -> None:
     app = create_app(Settings(otel_enabled=False))
     merchant = _make_test_merchant()
 
-    mock_session = MagicMock()
-    execute_result = MagicMock()
+    mock_session = mocker.MagicMock()
+    execute_result = mocker.MagicMock()
     execute_result.scalar_one_or_none.return_value = merchant
-    mock_session.execute = AsyncMock(return_value=execute_result)
+    mock_session.execute = mocker.AsyncMock(return_value=execute_result)
 
     async def _override_session():
         yield mock_session
@@ -69,19 +73,21 @@ def test_hmac_auth_runs_before_body_deserialization() -> None:
     assert resp.json()["error"]["code"] == "UNAUTHORIZED"
 
 
-def test_create_order_rejects_float_amount_and_checks_maintenance_mode() -> None:
+def test_create_order_rejects_float_amount_and_checks_maintenance_mode(
+    mocker: MockerFixture,
+) -> None:
     app = create_app(Settings(otel_enabled=False))
     merchant = _make_test_merchant()
 
-    mock_redis = MagicMock()
-    mock_redis.get = AsyncMock(return_value="0")
-    mock_session = MagicMock()
+    fake_server = fakeredis.FakeServer()
+    fake_redis = fakeredis.FakeAsyncRedis(server=fake_server, decode_responses=True)
+    mock_session = mocker.MagicMock()
 
     async def _override_session():
         yield mock_session
 
     async def _override_redis():
-        return mock_redis
+        return fake_redis
 
     app.dependency_overrides[get_db_session] = _override_session
     app.dependency_overrides[get_redis] = _override_redis
@@ -104,7 +110,9 @@ def test_create_order_rejects_float_amount_and_checks_maintenance_mode() -> None
         assert float_resp.status_code == 400
         assert float_resp.json()["error"]["code"] == "INVALID_PAYLOAD"
 
-        mock_redis.get = AsyncMock(return_value="1")
+        fake_redis_sync = fakeredis.FakeRedis(server=fake_server, decode_responses=True)
+        fake_redis_sync.set(MAINTENANCE_MODE_KEY, "1")
+
         maint_resp = client.post(
             "/v1/orders/create",
             json={
@@ -118,7 +126,9 @@ def test_create_order_rejects_float_amount_and_checks_maintenance_mode() -> None
         assert maint_resp.json()["error"]["code"] == "MAINTENANCE_MODE"
 
 
-def test_create_order_idempotent_replay_and_get_order(monkeypatch: Any) -> None:
+def test_create_order_idempotent_replay_and_get_order(
+    mocker: MockerFixture,
+) -> None:
     app = create_app(Settings(otel_enabled=False))
     merchant = _make_test_merchant()
     now = datetime.now(UTC)
@@ -141,14 +151,13 @@ def test_create_order_idempotent_replay_and_get_order(monkeypatch: Any) -> None:
         updated_at=now,
     )
 
-    mock_redis = MagicMock()
-    mock_redis.get = AsyncMock(return_value="0")
+    fake_redis = fakeredis.FakeAsyncRedis(decode_responses=True)
 
     async def _override_redis():
-        return mock_redis
+        return fake_redis
 
     async def _override_session():
-        yield MagicMock()
+        yield mocker.MagicMock()
 
     async def _override_auth(request: Request) -> AuthenticatedRequest:
         return AuthenticatedRequest(merchant=merchant, raw_body=await request.body())
@@ -157,13 +166,13 @@ def test_create_order_idempotent_replay_and_get_order(monkeypatch: Any) -> None:
     app.dependency_overrides[get_redis] = _override_redis
     app.dependency_overrides[authenticate_merchant] = _override_auth
 
-    monkeypatch.setattr(
+    mocker.patch(
         "p2p_api.api.v1.orders.create_order",
-        AsyncMock(return_value=(existing_order, False)),
+        new=mocker.AsyncMock(return_value=(existing_order, False)),
     )
-    monkeypatch.setattr(
+    mocker.patch(
         "p2p_api.api.v1.orders.get_merchant_order",
-        AsyncMock(return_value=(existing_order, None)),
+        new=mocker.AsyncMock(return_value=(existing_order, None)),
     )
 
     with TestClient(app) as client:
@@ -185,3 +194,40 @@ def test_create_order_idempotent_replay_and_get_order(monkeypatch: Any) -> None:
         get_resp = client.get(f"/v1/orders/{existing_order.id}")
         assert get_resp.status_code == 200
         assert get_resp.json()["receipt_url"] is None
+
+
+@pytest.mark.anyio
+async def test_rate_provider_caches_in_fakeredis_and_falls_back(
+    mocker: MockerFixture,
+) -> None:
+    fake_redis = fakeredis.FakeAsyncRedis(decode_responses=True)
+    settings = Settings(
+        rate_provider_url="http://mock-services:8090/v1/rate/usdt-rub",
+        default_exchange_rate=Decimal("90.000000"),
+    )
+    provider = RateProvider(settings=settings, redis_client=fake_redis)
+
+    mock_response = mocker.MagicMock()
+    mock_response.raise_for_status.return_value = None
+    mock_response.json.return_value = {"rate": "91.750000"}
+    http_get = mocker.patch(
+        "httpx.AsyncClient.get",
+        new=mocker.AsyncMock(return_value=mock_response),
+    )
+
+    # First call hits external provider and caches in FakeAsyncRedis
+    rate1 = await provider.get_usdt_rub_rate()
+    assert rate1 == Decimal("91.750000")
+    assert await fake_redis.get(RATE_CACHE_KEY) == "91.750000"
+    assert http_get.await_count == 1
+
+    # Second call reads from FakeAsyncRedis without HTTP call
+    rate2 = await provider.get_usdt_rub_rate()
+    assert rate2 == Decimal("91.750000")
+    assert http_get.await_count == 1
+
+    # On cache miss + provider outage, falls back to default_exchange_rate
+    await fake_redis.delete(RATE_CACHE_KEY)
+    http_get.side_effect = httpx.ConnectError("mock down")
+    rate3 = await provider.get_usdt_rub_rate()
+    assert rate3 == Decimal("90.000000")
