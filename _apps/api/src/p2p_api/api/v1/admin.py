@@ -1,0 +1,349 @@
+"""Admin & Dispute Resolution Center API v1 endpoints ([MVP])."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
+from p2p_domain.enums import OwnerType
+
+from p2p_api.api.deps import AuthAdminDep, DbSessionDep, RedisDep, SettingsDep
+from p2p_api.api.schemas import (
+    AuditLogResponse,
+    DisputeDetailResponse,
+    DisputeMessageResponse,
+    DisputeResolveRequest,
+    DisputeSummaryResponse,
+    MaintenanceModeRequest,
+    MaintenanceModeResponse,
+    MerchantFeeRateUpdateRequest,
+    PlatformPnlResponse,
+    ReceiptDetailResponse,
+    TraderDepositRequest,
+    TraderDepositResponse,
+    TraderOrderSummaryResponse,
+    WithdrawalConfirmRequest,
+    WithdrawalFailRequest,
+    WithdrawalResponse,
+)
+from p2p_api.api.v1._mappers import (
+    to_audit_log_response,
+    to_dispute_message_response,
+    to_trader_order_summary,
+    to_webhook_delivery_response,
+    to_withdrawal_response,
+)
+from p2p_api.db.redis import is_maintenance_mode
+from p2p_api.services.admin import (
+    get_dispute_details,
+    get_platform_pnl_report,
+    list_audit_logs,
+    list_disputes,
+    set_maintenance_mode,
+    update_merchant_fee_rate,
+)
+from p2p_api.services.finance_ops import (
+    confirm_withdrawal,
+    deposit_owner_usdt,
+    fail_withdrawal,
+)
+from p2p_api.services.orders import (
+    add_dispute_message,
+    dispatch_order_status_webhook,
+    resolve_dispute,
+)
+from p2p_api.tasks.webhooks import redeliver_order_webhook_async
+
+router = APIRouter(prefix="/v1/admin", tags=["admin"])
+
+
+@router.get("/maintenance", response_model=MaintenanceModeResponse)
+async def get_maintenance_status(
+    _admin: AuthAdminDep,
+    redis_client: RedisDep,
+) -> MaintenanceModeResponse:
+    """Read current system:maintenance_mode flag from Redis."""
+    return MaintenanceModeResponse(
+        maintenance_mode=await is_maintenance_mode(redis_client)
+    )
+
+
+@router.post("/maintenance", response_model=MaintenanceModeResponse)
+async def toggle_maintenance_status(
+    payload: MaintenanceModeRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    redis_client: RedisDep,
+) -> MaintenanceModeResponse:
+    """Enable or disable global maintenance mode."""
+    enabled = await set_maintenance_mode(
+        session,
+        redis_client=redis_client,
+        enabled=payload.enabled,
+    )
+    return MaintenanceModeResponse(maintenance_mode=enabled)
+
+
+@router.patch("/merchants/{merchant_id}/fee-rate")
+async def patch_merchant_fee_rate(
+    merchant_id: UUID,
+    payload: MerchantFeeRateUpdateRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> dict[str, str]:
+    """Update an individual merchant's platform fee rate."""
+    merchant = await update_merchant_fee_rate(
+        session,
+        merchant_id=merchant_id,
+        fee_rate=payload.fee_rate,
+    )
+    return {
+        "merchant_id": str(merchant.id),
+        "fee_rate": f"{merchant.fee_rate:.6f}",
+    }
+
+
+@router.post("/traders/{trader_id}/deposit", response_model=TraderDepositResponse)
+async def credit_trader_deposit(
+    trader_id: UUID,
+    payload: TraderDepositRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> TraderDepositResponse:
+    """Credit USDT deposit to trader's available or insurance account via ledger."""
+    balance = await deposit_owner_usdt(
+        session,
+        owner_type=OwnerType.TRADER,
+        owner_id=trader_id,
+        amount_usdt=payload.amount_usdt,
+        account_type=payload.account_type,
+        idempotency_key=payload.idempotency_key,
+    )
+    return TraderDepositResponse(
+        trader_id=trader_id,
+        account_type=payload.account_type.value,
+        balance_usdt=f"{balance:.6f}",
+    )
+
+
+@router.get("/disputes", response_model=list[DisputeSummaryResponse])
+async def get_disputes_queue(
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    unresolved_only: Annotated[bool, Query()] = True,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[DisputeSummaryResponse]:
+    """List disputes for the Dispute Resolution Center."""
+    disputes = await list_disputes(
+        session, unresolved_only=unresolved_only, limit=limit
+    )
+    return [
+        DisputeSummaryResponse(
+            dispute_id=d.id,
+            order_id=d.order_id,
+            opened_by=d.opened_by,
+            reason=d.reason,
+            verdict=d.verdict,
+            created_at=d.created_at,
+            resolved_at=d.resolved_at,
+        )
+        for d in disputes
+    ]
+
+
+@router.get("/disputes/{order_id}", response_model=DisputeDetailResponse)
+async def read_dispute_split_screen(
+    order_id: UUID,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+) -> DisputeDetailResponse:
+    """Fetch full split-screen dispute view (order, QR, PDF metadata/URL, chat, timeline)."""
+    details = await get_dispute_details(session, settings=settings, order_id=order_id)
+    return DisputeDetailResponse(
+        dispute=DisputeSummaryResponse(
+            dispute_id=details.dispute.id,
+            order_id=details.dispute.order_id,
+            opened_by=details.dispute.opened_by,
+            reason=details.dispute.reason,
+            verdict=details.dispute.verdict,
+            created_at=details.dispute.created_at,
+            resolved_at=details.dispute.resolved_at,
+        ),
+        order_id=details.order.id,
+        order_status=details.order.status,
+        amount_rub=f"{details.order.amount_rub:.2f}",
+        amount_usdt=f"{details.order.amount_usdt:.6f}",
+        rate_locked=f"{details.order.rate_locked:.6f}",
+        qr_payload=details.order.qr_payload,
+        merchant_id=details.order.merchant_id,
+        trader_id=details.order.trader_id,
+        receipts=[
+            ReceiptDetailResponse(
+                receipt_id=r.id,
+                mime_type=r.mime_type,
+                pdf_producer=r.pdf_producer,
+                pdf_creator=r.pdf_creator,
+                parsed_amount_rub=(
+                    f"{r.parsed_amount_rub:.2f}"
+                    if r.parsed_amount_rub is not None
+                    else None
+                ),
+                parsed_paid_at=r.parsed_paid_at,
+                verification_status=r.verification_status,
+                failure_reason=r.failure_reason,
+                receipt_url=details.receipt_urls[r.id],
+                created_at=r.created_at,
+            )
+            for r in details.receipts
+        ],
+        messages=[to_dispute_message_response(m) for m in details.messages],
+        audit_logs=[to_audit_log_response(a) for a in details.audit_logs],
+        webhook_deliveries=[
+            to_webhook_delivery_response(w) for w in details.webhook_deliveries
+        ],
+    )
+
+
+@router.post(
+    "/disputes/{order_id}/messages",
+    response_model=DisputeMessageResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def post_admin_dispute_message(
+    order_id: UUID,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+    message: Annotated[str, Form(min_length=1, max_length=2000)],
+    file: Annotated[UploadFile | None, File()] = None,
+) -> DisputeMessageResponse:
+    """Post an arbiter comment and optional attachment to a dispute thread."""
+    attachment_bytes = await file.read() if file is not None else None
+    msg = await add_dispute_message(
+        session,
+        settings=settings,
+        order_id=order_id,
+        sender_type="admin",
+        sender_id="arbiter",
+        message=message,
+        attachment_bytes=attachment_bytes,
+        attachment_content_type=file.content_type if file is not None else None,
+        attachment_filename=file.filename if file is not None else None,
+    )
+    return to_dispute_message_response(msg)
+
+
+@router.post("/disputes/{order_id}/resolve", response_model=TraderOrderSummaryResponse)
+async def resolve_order_dispute(
+    order_id: UUID,
+    payload: DisputeResolveRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+) -> TraderOrderSummaryResponse:
+    """Resolve an active dispute with Resolved_Paid, Resolved_Failed, or Resolved_Penalty."""
+    order = await resolve_dispute(
+        session,
+        order_id=order_id,
+        verdict=payload.verdict,
+        actual_rate=payload.actual_rate,
+        penalty_usdt=payload.penalty_usdt,
+    )
+    await dispatch_order_status_webhook(session, settings=settings, order=order)
+    return to_trader_order_summary(order)
+
+
+@router.post("/orders/{order_id}/webhooks/redeliver")
+async def admin_redeliver_order_webhook(
+    order_id: UUID,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+) -> dict[str, Any]:
+    """Manually re-trigger merchant webhook delivery for an order ([MVP] §7.1)."""
+    success = await redeliver_order_webhook_async(
+        session, settings=settings, order_id=order_id
+    )
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found for webhook redelivery",
+        )
+    return {"order_id": str(order_id), "redelivered": True}
+
+
+@router.post("/withdrawals/{withdrawal_id}/confirm", response_model=WithdrawalResponse)
+async def admin_confirm_withdrawal(
+    withdrawal_id: UUID,
+    payload: WithdrawalConfirmRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> WithdrawalResponse:
+    """Confirm a pending USDT withdrawal after on-chain broadcast."""
+    withdrawal = await confirm_withdrawal(
+        session,
+        withdrawal_id=withdrawal_id,
+        tx_hash=payload.tx_hash,
+    )
+    return to_withdrawal_response(withdrawal)
+
+
+@router.post("/withdrawals/{withdrawal_id}/fail", response_model=WithdrawalResponse)
+async def admin_fail_withdrawal(
+    withdrawal_id: UUID,
+    payload: WithdrawalFailRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> WithdrawalResponse:
+    """Fail or cancel a pending withdrawal and refund frozen USDT to available."""
+    withdrawal = await fail_withdrawal(
+        session,
+        withdrawal_id=withdrawal_id,
+        reason=payload.reason,
+        canceled=payload.canceled,
+    )
+    return to_withdrawal_response(withdrawal)
+
+
+@router.get("/reports/pnl", response_model=PlatformPnlResponse)
+async def read_platform_pnl(
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> PlatformPnlResponse:
+    """Return MVP platform P&L report across settled orders and network withdrawal fees."""
+    report = await get_platform_pnl_report(session)
+    return PlatformPnlResponse(
+        paid_orders_count=report.paid_orders_count,
+        total_volume_rub=f"{report.total_volume_rub:.2f}",
+        total_volume_usdt=f"{report.total_volume_usdt:.6f}",
+        total_platform_fees_usdt=f"{report.total_platform_fees_usdt:.6f}",
+        total_trader_spreads_usdt=f"{report.total_trader_spreads_usdt:.6f}",
+        total_withdrawal_fees_usdt=f"{report.total_withdrawal_fees_usdt:.6f}",
+        platform_fee_account_balance_usdt=f"{report.platform_fee_account_balance_usdt:.6f}",
+    )
+
+
+@router.get("/audit-logs", response_model=list[AuditLogResponse])
+async def read_audit_logs(
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    order_id: Annotated[UUID | None, Query()] = None,
+    trace_id: Annotated[str | None, Query()] = None,
+    merchant_id: Annotated[UUID | None, Query()] = None,
+    trader_id: Annotated[UUID | None, Query()] = None,
+    action: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+) -> list[AuditLogResponse]:
+    """Query append-only audit logs."""
+    rows = await list_audit_logs(
+        session,
+        order_id=order_id,
+        trace_id=trace_id,
+        merchant_id=merchant_id,
+        trader_id=trader_id,
+        action=action,
+        limit=limit,
+    )
+    return [to_audit_log_response(row) for row in rows]

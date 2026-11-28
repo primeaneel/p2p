@@ -7,7 +7,7 @@ export default defineConfig({
   singleQuote: false,
   printWidth: 100,
 
-  proseWrap: "preserve",
+  proseWrap: "always",
   endOfLine: "lf",
 
   sortImports: true,

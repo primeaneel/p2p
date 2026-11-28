@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "api"
+version = "0.1.0"
+description = "P2P Processing Platform Backend API"
+requires-python = ">=3.15"
+dependencies = [
+  "alembic>=1.14.0",
+  "asyncpg>=0.30.0",
+  "boto3>=1.36.0",
+  "celery>=5.4.0",
+  "fastapi[standard]>=0.165.0",
+  "httpx>=0.28.0",
+  "p2p-domain",
+  "p2p-observability",
+  "pydantic>=2.10.0",
+  "pydantic-settings>=2.7.0",
+  "redis>=5.2.0",
+  "sqlalchemy[asyncio]>=2.0.36,<2.1.0",
+]
+
+[tool.uv.sources]
+p2p-domain = { workspace = true }
+p2p-observability = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/p2p_api"]
+
+[dependency-groups]
+dev = ["fakeredis>=2.41.0", "pytest-mock>=3.17.0"]

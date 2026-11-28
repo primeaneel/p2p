@@ -1,0 +1,48 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+  batch:
+    timeout: 2s
+    send_batch_size: 512
+
+exporters:
+  elasticsearch/traces:
+    endpoints:
+      - http://elasticsearch:9200
+    traces_index: p2p-traces
+    mapping:
+      mode: ecs
+  elasticsearch/metrics:
+    endpoints:
+      - http://elasticsearch:9200
+    metrics_index: p2p-metrics
+  otlphttp/logstash:
+    logs_endpoint: http://logstash:8080
+    encoding: json
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [elasticsearch/traces]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [elasticsearch/metrics]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/logstash]
