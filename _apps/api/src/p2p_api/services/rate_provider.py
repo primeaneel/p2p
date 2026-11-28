@@ -23,9 +23,9 @@ class RateProvider:
         self._settings = settings
         self._redis = redis_client
 
-    async def get_usdt_rub_rate(self) -> Decimal:
+    async def get_usdt_rub_rate(self, *, force_refresh: bool = False) -> Decimal:
         """Return reference USDT/RUB exchange rate as quantized Decimal."""
-        if self._redis is not None:
+        if not force_refresh and self._redis is not None:
             cached = await self._redis.get(RATE_CACHE_KEY)
             if cached is not None:
                 try:

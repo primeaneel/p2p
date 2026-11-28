@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
@@ -14,11 +13,12 @@ from p2p_api.core.config import get_settings
 from p2p_api.db.models import Dispute, Order, OrderStatus, OwnerType
 from p2p_api.db.session import get_session_factory
 from p2p_api.services.audit import record_audit_log
+from p2p_api.services.notifications import notify_trader_order_status
 from p2p_api.services.orders import (
     dispatch_order_status_webhook,
     reroute_or_expire_processing_order,
 )
-from p2p_api.tasks.celery_app import celery_app
+from p2p_api.tasks.celery_app import celery_app, run_async
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +118,14 @@ async def _handle_awaiting_receipt_timeouts(
         await session.commit()
         for order in orders:
             await dispatch_order_status_webhook(session, settings=settings, order=order)
+            if order.trader_id is not None:
+                await notify_trader_order_status(
+                    session,
+                    settings=settings,
+                    trader_id=order.trader_id,
+                    order_id=order.id,
+                    status_text="on_hold (время загрузки чека истекло)",
+                )
     return len(orders)
 
 
@@ -166,6 +174,14 @@ async def _handle_on_hold_timeouts(session: AsyncSession, *, now: datetime) -> i
         await session.commit()
         for order in escalated_orders:
             await dispatch_order_status_webhook(session, settings=settings, order=order)
+            if order.trader_id is not None:
+                await notify_trader_order_status(
+                    session,
+                    settings=settings,
+                    trader_id=order.trader_id,
+                    order_id=order.id,
+                    status_text="dispute (превышено время ожидания подтверждения оплаты)",
+                )
     return len(escalated_orders)
 
 
@@ -190,6 +206,6 @@ async def run_order_timers_cycle() -> dict[str, int]:
 @celery_app.task(name="p2p_api.tasks.timers.process_order_timers")
 def process_order_timers() -> dict[str, int]:
     """Celery Beat task sweeping order TTL and SLA deadlines."""
-    summary = asyncio.run(run_order_timers_cycle())
+    summary = run_async(run_order_timers_cycle())
     logger.info("Order timer sweep completed", extra={"extra_fields": summary})
     return summary

@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
+from collections.abc import Coroutine
+from typing import Any
+
 from celery import Celery
 from celery.signals import worker_process_init
 from p2p_observability.logging import configure_logging
@@ -9,13 +14,31 @@ from p2p_observability.telemetry import configure_telemetry, instrument_celery
 
 from p2p_api.core.config import get_settings
 
+
+def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
+    """Run an async coroutine synchronously, safely handling running event loops."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+    if loop and loop.is_running():
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, coro).result()
+    return asyncio.run(coro)
+
+
 settings = get_settings()
 
 celery_app = Celery(
     "p2p_api",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
-    include=["p2p_api.tasks.webhooks", "p2p_api.tasks.timers"],
+    include=[
+        "p2p_api.tasks.webhooks",
+        "p2p_api.tasks.timers",
+        "p2p_api.tasks.maintenance",
+        "p2p_api.tasks.notifications",
+    ],
 )
 
 celery_app.conf.update(
@@ -30,7 +53,15 @@ celery_app.conf.update(
         "process-order-timers-every-15s": {
             "task": "p2p_api.tasks.timers.process_order_timers",
             "schedule": 15.0,
-        }
+        },
+        "refresh-exchange-rate-cache-every-30s": {
+            "task": "p2p_api.tasks.maintenance.refresh_rate_cache_task",
+            "schedule": 30.0,
+        },
+        "run-platform-maintenance-every-minute": {
+            "task": "p2p_api.tasks.maintenance.run_maintenance_task",
+            "schedule": 60.0,
+        },
     },
 )
 
