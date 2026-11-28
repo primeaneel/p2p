@@ -14,6 +14,7 @@ from p2p_api.api.deps import AuthMerchantDep, DbSessionDep, SettingsDep
 from p2p_api.api.schemas import (
     MerchantAnalyticsResponse,
     MerchantBalancesResponse,
+    MerchantProfileResponse,
     OrderStatusResponse,
     PeriodAnalyticsResponse,
     SetupTotpResponse,
@@ -37,6 +38,26 @@ from p2p_api.services.merchant_portal import (
 from p2p_api.services.orders import get_merchant_order
 
 router = APIRouter(prefix="/v1/merchant", tags=["merchant-portal"])
+
+
+@router.get("/profile", response_model=MerchantProfileResponse)
+async def read_merchant_profile(
+    auth: AuthMerchantDep,
+    session: DbSessionDep,
+) -> MerchantProfileResponse:
+    """Return merchant profile, settings, 2FA status, and segmented USDT balances."""
+    balances = await get_merchant_balances(session, merchant_id=auth.merchant.id)
+    return MerchantProfileResponse(
+        merchant_id=auth.merchant.id,
+        name=auth.merchant.name,
+        fee_rate=f"{auth.merchant.fee_rate:.6f}",
+        is_active=auth.merchant.is_active,
+        available_usdt=f"{balances.available_usdt:.6f}",
+        frozen_usdt=f"{balances.frozen_usdt:.6f}",
+        whitelist_address=auth.merchant.whitelist_address,
+        whitelist_unlock_at=auth.merchant.whitelist_unlock_at,
+        has_totp_enabled=auth.merchant.totp_secret is not None,
+    )
 
 
 @router.get("/balances", response_model=MerchantBalancesResponse)

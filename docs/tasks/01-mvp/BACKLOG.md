@@ -26,7 +26,7 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
 | **Выполнено (Done)**       | 60 (100%)                     | Все модульные и интеграционные тесты проходят           |
 | **В работе (In Progress)** | 0                             | —                                                       |
 | **Бэклог V2/V3 (Future)**  | 14                            | Зафиксировано для следующих итераций                    |
-| **Тестовое покрытие**      | 81 тест (100% pass)           | Unit, API, Service, Tasks, State Machine, Security      |
+| **Тестовое покрытие**      | 85 тестов (100% pass)         | Unit, API, Service, Tasks, State Machine, Security      |
 
 ```text
 [MVP Completion] [████████████████████████████████████████] 100% (60/60)
@@ -180,9 +180,10 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
 > **Цель:** Финансовое управление, аналитика и выводы средств для мерчантов.
 
 - [x] **MERCHANT-PORTAL-01 (P1): Профиль и раздельные балансы**
-  - **Описание:** Эндпоинт `GET /v1/merchant/profile` с отображением `Available` и `Frozen`.
+  - **Описание:** Эндпоинты `GET /v1/merchant/profile` и `GET /v1/merchant/balances` с отображением
+    `Available` и `Frozen`.
   - **DoD:** Полная согласованность с записями леджера.
-  - **Тест:** `test_merchant_portal.py::test_merchant_profile_balances`
+  - **Тест:** `test_merchant_portal.py::test_merchant_profile_and_balances`
 
 - [x] **MERCHANT-PORTAL-02 (P1): Реестр ордеров и просмотр заявки с чеком**
   - **Описание:** `GET /v1/merchant/orders` с фильтрами и `GET /v1/merchant/orders/{order_id}` с
@@ -220,12 +221,13 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
 - [x] **TRADER-02 (P0): Управление сменой (На линии / Офлайн)**
   - **Описание:** `POST /v1/trader/shift` для выхода на линию и завершения смены.
   - **DoD:** Запрет выхода на линию при балансе ниже 15 USDT или отсутствии активного банка.
-  - **Тест:** `test_trader_workspace.py::test_trader_shift_management`
+  - **Тест:** `test_trader_workspace.py::test_trader_shift_requires_active_bank_and_min_balance`
 
 - [x] **TRADER-03 (P0): Банковские профили и учет суточных лимитов**
   - **Описание:** `POST /v1/trader/bank-accounts` (уровень Starter: 1 активный профиль).
-  - **DoD:** Автоматический трекинг оборота в RUB; блокировка при превышении суточного лимита.
-  - **Тест:** `test_trader_workspace.py::test_bank_limits_enforcement`
+  - **DoD:** Автоматический трекинг оборота в RUB; блокировка при превышении суточного лимита;
+    восстановление лимита при `Resolved_Failed`.
+  - **Тест:** `test_trader_workspace.py::test_bank_limits_enforcement_and_dispute_failed_reversal`
 
 - [x] **TRADER-04 (P0): Лента «Стакан» (Order Pool)**
   - **Описание:** `GET /v1/trader/orders/pool` по принципу FCFS с фильтрацией по мин/макс суммам.
@@ -472,7 +474,7 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
   - **Описание:** Разделение тестов по пакетам и слоям (`tests/api/`, `tests/services/`,
     `tests/tasks/`, `domain/tests/`).
   - **DoD:** Время прогона полного сьюта < 2 секунд.
-  - **Тест:** 79 пройденных тестов в `make test`.
+  - **Тест:** 85 пройденных тестов в `make test`.
 
 - [x] **QA-04 (P0): CI Конвейер GitHub Actions (`.github/workflows/ci.yml`)**
   - **Описание:** Автоматический запуск линтеров, тайпчека, тестов, commitlint, проверки миграций
@@ -518,4 +520,10 @@ P2P-процессинга по QR-кодам (СБП / НСПК). Бэклог 
     деталей отдельного заказа в личном кабинете мерчанта;
   - Добавлено push-оповещение назначенного трейдера в Telegram при открытии мерчантом спора по
     заказу (`open_merchant_dispute`);
-  - Расширено тестовое покрытие: 81 тест (100% pass в `make test`).
+  - Реализован эндпоинт `GET /v1/merchant/profile` в `merchant_portal.py` для просмотра профиля
+    мерчанта, комиссии, 2FA и балансов;
+  - Добавлена строгая валидация наличия активного банковского профиля при выходе трейдера на линию
+    (`POST /v1/trader/shift`);
+  - Реализован автоматический откат зарезервированного суточного банковского оборота трейдера
+    (`daily_used_rub`) при вердикте арбитража `Resolved_Failed`;
+  - Расширено тестовое покрытие: 85 тестов (100% pass в `make test`).

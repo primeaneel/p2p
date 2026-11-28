@@ -811,6 +811,26 @@ async def resolve_dispute(
             idempotency_key=f"dispute:{dispute.id}:failed",
             reference_type=LedgerReferenceType.DISPUTE,
         )
+        bank_account = (
+            await session.execute(
+                select(TraderBankAccount)
+                .where(
+                    TraderBankAccount.trader_id == trader.id,
+                    TraderBankAccount.is_active.is_(True),
+                )
+                .order_by(TraderBankAccount.created_at.desc())
+                .limit(1)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if (
+            bank_account is not None
+            and bank_account.daily_reset_at.date() == current_time.date()
+        ):
+            bank_account.daily_used_rub = max(
+                Decimal("0.00"),
+                quantize_rub(bank_account.daily_used_rub - order.amount_rub),
+            )
         order.status = OrderStatus.CANCELED.value
     elif verdict == DisputeVerdict.RESOLVED_PAID:
         is_overdue = current_time > _as_utc(order.expires_at)

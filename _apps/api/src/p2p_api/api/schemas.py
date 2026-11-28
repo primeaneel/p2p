@@ -227,6 +227,18 @@ class MerchantBalancesResponse(BaseModel):
     frozen_usdt: str
 
 
+class MerchantProfileResponse(BaseModel):
+    merchant_id: UUID
+    name: str
+    fee_rate: str
+    is_active: bool
+    available_usdt: str
+    frozen_usdt: str
+    whitelist_address: str | None = None
+    whitelist_unlock_at: datetime | None = None
+    has_totp_enabled: bool = False
+
+
 class MaintenanceModeRequest(BaseModel):
     enabled: bool
 
