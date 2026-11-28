@@ -187,6 +187,7 @@ def make_order(
     qr_hash: str | None = None,
     webhook_url: str = "https://merchant.example/webhook",
     expires_at: datetime,
+    qr_expires_at: datetime | None = None,
     receipt_buffer_until: datetime | None = None,
     on_hold_until: datetime | None = None,
 ) -> Order:
@@ -206,6 +207,7 @@ def make_order(
         qr_hash=qr_hash or str(uuid4().hex),
         webhook_url=webhook_url,
         expires_at=expires_at,
+        qr_expires_at=qr_expires_at,
         receipt_buffer_until=receipt_buffer_until,
         on_hold_until=on_hold_until,
     )

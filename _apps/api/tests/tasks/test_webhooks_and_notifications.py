@@ -12,16 +12,20 @@ from p2p_api.core.config import Settings
 from p2p_api.db.models import (
     Merchant,
     OrderStatus,
+    Trader,
     WebhookDelivery,
 )
 from p2p_api.tasks.celery_app import _on_task_failure, check_celery_broker_health
 from p2p_api.tasks.notifications import (
+    broadcast_pool_order_notification,
     dispatch_telegram_notification,
+    enqueue_pool_order_notification,
     enqueue_telegram_notification,
 )
 from p2p_api.tasks.webhooks import (
     deliver_order_webhook,
     enqueue_order_webhook,
+    record_webhook_delivery_async,
     redeliver_order_webhook_async,
     redeliver_order_webhook_task,
 )
@@ -179,3 +183,73 @@ def test_celery_task_failure_signal() -> None:
         exception=RuntimeError("sample crash"),
         sender=type("MockTask", (), {"name": "sample_task"})(),
     )
+
+
+def test_broadcast_pool_order_notification(
+    test_db: TestDbSession,
+    mocker: MockerFixture,
+) -> None:
+    factory = test_db.session_factory
+    mocker.patch(
+        "p2p_api.tasks.notifications.get_session_factory", return_value=factory
+    )
+    mocker.patch(
+        "p2p_api.services.notifications.send_telegram_alert", return_value=True
+    )
+
+    merchant = Merchant(
+        id=uuid4(), name="M-Pool", api_key="m-p-key", api_secret="m-p-sec"
+    )
+    trader = Trader(
+        id=uuid4(),
+        name="T-Pool",
+        api_key="t-p-key",
+        is_online=True,
+        telegram_chat_id="tg-pool-trader",
+    )
+    test_db.sync_session.add(merchant)
+    test_db.sync_session.add(trader)
+    test_db.sync_session.commit()
+
+    order = make_order(
+        merchant_id=merchant.id,
+        merchant_order_id="m-pool-1",
+        status=OrderStatus.CREATED.value,
+        expires_at=datetime.now(UTC) + timedelta(minutes=10),
+    )
+    test_db.sync_session.add(order)
+    test_db.sync_session.commit()
+
+    count = broadcast_pool_order_notification(order_id=str(order.id))
+    assert count == 1
+
+    # Missing order handling
+    count_missing = broadcast_pool_order_notification(order_id=str(uuid4()))
+    assert count_missing == 0
+
+
+def test_enqueue_pool_order_notification(mocker: MockerFixture) -> None:
+    mock_delay = mocker.patch.object(broadcast_pool_order_notification, "delay")
+    enqueue_pool_order_notification(order_id="ord-xyz")
+    mock_delay.assert_called_once_with(order_id="ord-xyz")
+
+
+@pytest.mark.anyio
+async def test_record_webhook_delivery_async(test_db: TestDbSession) -> None:
+    session = test_db.async_session
+    order_id = uuid4()
+    delivery = await record_webhook_delivery_async(
+        session,
+        order_id=order_id,
+        event_id="evt-async-1",
+        event_type="order.status_changed",
+        status="paid",
+        webhook_url="https://merchant.example/async",
+        response_status_code=200,
+        attempt=1,
+        is_success=True,
+        error_message=None,
+    )
+    assert delivery.id is not None
+    assert delivery.order_id == order_id
+    assert delivery.is_success is True

@@ -30,7 +30,8 @@ async def _expire_unclaimed_created_orders(
         select(Order)
         .where(
             Order.status == OrderStatus.CREATED.value,
-            Order.expires_at <= now,
+            (Order.expires_at <= now)
+            | (Order.qr_expires_at.is_not(None) & (Order.qr_expires_at <= now)),
         )
         .with_for_update(skip_locked=True)
         .limit(100)
@@ -39,6 +40,11 @@ async def _expire_unclaimed_created_orders(
     for order in orders:
         assert_transition_allowed(OrderStatus.CREATED, OrderStatus.EXPIRED)
         order.status = OrderStatus.EXPIRED.value
+        reason = (
+            "qr_expired_unclaimed"
+            if order.qr_expires_at is not None and order.qr_expires_at <= now
+            else "ttl_expired_unclaimed"
+        )
         await record_audit_log(
             session,
             actor_type=OwnerType.SYSTEM.value,
@@ -46,7 +52,7 @@ async def _expire_unclaimed_created_orders(
             action="order.expired",
             order_id=order.id,
             merchant_id=order.merchant_id,
-            payload={"reason": "ttl_expired_unclaimed"},
+            payload={"reason": reason},
         )
     if orders:
         await session.commit()
@@ -64,7 +70,8 @@ async def _handle_expired_processing_orders(
         select(Order.id)
         .where(
             Order.status == OrderStatus.PROCESSING.value,
-            Order.expires_at <= now,
+            (Order.expires_at <= now)
+            | (Order.qr_expires_at.is_not(None) & (Order.qr_expires_at <= now)),
         )
         .limit(100)
     )
@@ -188,7 +195,7 @@ async def _handle_on_hold_timeouts(session: AsyncSession, *, now: datetime) -> i
 async def _check_unresolved_dispute_slas(
     session: AsyncSession, *, now: datetime, sla_hours: int = 24
 ) -> int:
-    """Detect open disputes exceeding arbitration SLA (24h) and log alert."""
+    """Detect open disputes exceeding arbitration SLA (24h), log alert and audit record."""
     cutoff = now - timedelta(hours=sla_hours)
     stmt = (
         select(Dispute)
@@ -210,11 +217,25 @@ async def _check_unresolved_dispute_slas(
                 }
             },
         )
+        await record_audit_log(
+            session,
+            actor_type=OwnerType.SYSTEM.value,
+            actor_id=None,
+            action="dispute.sla_breach",
+            order_id=dispute.order_id,
+            payload={
+                "dispute_id": str(dispute.id),
+                "created_at": dispute.created_at.isoformat(),
+                "sla_hours": sla_hours,
+            },
+        )
+    if stale_disputes:
+        await session.commit()
     return len(stale_disputes)
 
 
 async def _heal_stuck_order_states(session: AsyncSession, *, now: datetime) -> int:
-    """Safety net: detect and heal orders stuck in awaiting_receipt or on_hold without timers."""
+    """Safety net: detect and heal orders stuck in awaiting_receipt, on_hold, or orphan processing."""
     settings = get_settings()
     stmt_awaiting = (
         select(Order)
@@ -263,7 +284,73 @@ async def _heal_stuck_order_states(session: AsyncSession, *, now: datetime) -> i
             payload={"reason": "missing_on_hold_timer_restored"},
         )
 
-    total_healed = len(stuck_awaiting) + len(stuck_on_hold)
+    stmt_orphan_proc = (
+        select(Order)
+        .where(
+            Order.status == OrderStatus.PROCESSING.value,
+            Order.trader_id.is_(None),
+        )
+        .with_for_update(skip_locked=True)
+        .limit(50)
+    )
+    stuck_orphan_proc = list((await session.execute(stmt_orphan_proc)).scalars().all())
+    for order in stuck_orphan_proc:
+        rem_ttl = (order.expires_at - now).total_seconds()
+        rem_qr = (
+            (order.qr_expires_at - now).total_seconds()
+            if order.qr_expires_at is not None
+            else rem_ttl
+        )
+        if min(rem_ttl, rem_qr) > settings.qr_min_remaining_ttl_seconds:
+            order.status = OrderStatus.CREATED.value
+            order.accepted_at = None
+            reason = "orphan_processing_rerouted_to_created"
+        else:
+            order.status = OrderStatus.EXPIRED.value
+            reason = "orphan_processing_expired"
+        await record_audit_log(
+            session,
+            actor_type=OwnerType.SYSTEM.value,
+            actor_id=None,
+            action="order.self_healed",
+            order_id=order.id,
+            merchant_id=order.merchant_id,
+            trader_id=None,
+            payload={"reason": reason},
+        )
+
+    stmt_stale_trader = (
+        select(Order)
+        .where(
+            Order.status == OrderStatus.CREATED.value,
+            Order.trader_id.is_not(None),
+        )
+        .with_for_update(skip_locked=True)
+        .limit(50)
+    )
+    stuck_stale_trader = list(
+        (await session.execute(stmt_stale_trader)).scalars().all()
+    )
+    for order in stuck_stale_trader:
+        order.trader_id = None
+        order.accepted_at = None
+        await record_audit_log(
+            session,
+            actor_type=OwnerType.SYSTEM.value,
+            actor_id=None,
+            action="order.self_healed",
+            order_id=order.id,
+            merchant_id=order.merchant_id,
+            trader_id=None,
+            payload={"reason": "stale_trader_id_cleared_from_created"},
+        )
+
+    total_healed = (
+        len(stuck_awaiting)
+        + len(stuck_on_hold)
+        + len(stuck_orphan_proc)
+        + len(stuck_stale_trader)
+    )
     if total_healed > 0:
         await session.commit()
         for order in stuck_awaiting:
@@ -276,6 +363,8 @@ async def _heal_stuck_order_states(session: AsyncSession, *, now: datetime) -> i
                     order_id=order.id,
                     status_text="on_hold (восстановлен таймер ожидания чека)",
                 )
+        for order in stuck_orphan_proc:
+            await dispatch_order_status_webhook(session, settings=settings, order=order)
     return total_healed
 
 

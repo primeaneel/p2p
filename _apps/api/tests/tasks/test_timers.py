@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 from conftest import TestDbSession, make_order
 from p2p_api.db.models import (
+    AuditLog,
     Dispute,
     Merchant,
     Order,
@@ -340,3 +341,153 @@ async def test_timers_cycle_and_celery_task(
 
     task_summary = process_order_timers()
     assert task_summary == summary
+
+
+@pytest.mark.anyio
+async def test_expire_unclaimed_created_orders_qr_expired(
+    test_db: TestDbSession,
+    mocker: MockerFixture,
+) -> None:
+    session = test_db.async_session
+    now = datetime.now(UTC)
+    merchant = Merchant(
+        id=uuid4(), name="M-QRExp", api_key="m-qrexp", api_secret="m-qrexp-sec"
+    )
+    session.add(merchant)
+    await session.commit()
+
+    order = make_order(
+        merchant_id=merchant.id,
+        merchant_order_id="m-qrexp-1",
+        status=OrderStatus.CREATED.value,
+        amount_rub=Decimal("3000.00"),
+        amount_usdt=Decimal("30.000000"),
+        expires_at=now + timedelta(minutes=5),  # Order TTL not expired
+        qr_expires_at=now - timedelta(seconds=10),  # QR TTL expired!
+    )
+    session.add(order)
+    await session.commit()
+
+    mocker.patch(
+        "p2p_api.tasks.timers.dispatch_order_status_webhook", return_value=None
+    )
+
+    expired = await _expire_unclaimed_created_orders(session, now=now)  # type: ignore[arg-type]
+    assert expired == 1
+
+    updated = (
+        await session.execute(select(Order).where(Order.id == order.id))
+    ).scalar_one()
+    assert updated.status == OrderStatus.EXPIRED.value
+
+    audit = (
+        await session.execute(
+            select(AuditLog).where(
+                AuditLog.order_id == order.id, AuditLog.action == "order.expired"
+            )
+        )
+    ).scalar_one()
+    assert audit.payload_sanitized == {"reason": "qr_expired_unclaimed"}
+
+
+@pytest.mark.anyio
+async def test_heal_stuck_orphan_processing_and_stale_trader(
+    test_db: TestDbSession,
+    mocker: MockerFixture,
+) -> None:
+    session = test_db.async_session
+    now = datetime.now(UTC)
+    mocker.patch(
+        "p2p_api.tasks.timers.dispatch_order_status_webhook", return_value=None
+    )
+
+    merchant = Merchant(
+        id=uuid4(), name="M-Heal2", api_key="m-h2-key", api_secret="m-h2-sec"
+    )
+    trader = Trader(id=uuid4(), name="T-Heal2", api_key="t-h2-key")
+    session.add(merchant)
+    session.add(trader)
+    await session.commit()
+
+    # Orphan processing order (no trader assigned)
+    order_orphan_proc = make_order(
+        merchant_id=merchant.id,
+        merchant_order_id="m-orphan-1",
+        status=OrderStatus.PROCESSING.value,
+        trader_id=None,
+        expires_at=now + timedelta(minutes=5),
+        qr_expires_at=now + timedelta(minutes=5),
+    )
+    # Stale trader on created order
+    order_stale_trader = make_order(
+        merchant_id=merchant.id,
+        merchant_order_id="m-stale-t-1",
+        status=OrderStatus.CREATED.value,
+        trader_id=trader.id,
+        expires_at=now + timedelta(minutes=5),
+    )
+    session.add(order_orphan_proc)
+    session.add(order_stale_trader)
+    await session.commit()
+
+    healed = await _heal_stuck_order_states(session, now=now)  # type: ignore[arg-type]
+    assert healed == 2
+
+    ord1 = (
+        await session.execute(select(Order).where(Order.id == order_orphan_proc.id))
+    ).scalar_one()
+    assert ord1.status == OrderStatus.CREATED.value
+    assert ord1.trader_id is None
+
+    ord2 = (
+        await session.execute(select(Order).where(Order.id == order_stale_trader.id))
+    ).scalar_one()
+    assert ord2.status == OrderStatus.CREATED.value
+    assert ord2.trader_id is None
+
+
+@pytest.mark.anyio
+async def test_check_unresolved_dispute_slas_records_audit_log(
+    test_db: TestDbSession,
+) -> None:
+    session = test_db.async_session
+    now = datetime(2026, 11, 28, 12, 0, 0, tzinfo=UTC)
+    merchant = Merchant(
+        id=uuid4(), name="M-DispAudit", api_key="m-da-key", api_secret="m-da-sec"
+    )
+    session.add(merchant)
+    await session.commit()
+
+    order = make_order(
+        merchant_id=merchant.id,
+        merchant_order_id="m-disp-audit-1",
+        expires_at=now + timedelta(minutes=10),
+    )
+    session.add(order)
+    await session.commit()
+
+    dispute = Dispute(
+        id=uuid4(),
+        order_id=order.id,
+        opened_by="merchant",
+        reason="Overdue dispute",
+        created_at=now - timedelta(hours=30),
+    )
+    session.add(dispute)
+    await session.commit()
+
+    stale_count = await _check_unresolved_dispute_slas(
+        session,
+        now=now,
+        sla_hours=24,  # type: ignore[arg-type]
+    )
+    assert stale_count == 1
+
+    audit = (
+        await session.execute(
+            select(AuditLog).where(
+                AuditLog.order_id == order.id, AuditLog.action == "dispute.sla_breach"
+            )
+        )
+    ).scalar_one()
+    assert audit.payload_sanitized["sla_hours"] == 24
