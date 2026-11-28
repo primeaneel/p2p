@@ -409,3 +409,20 @@ async def list_owner_withdrawals(
         .limit(limit)
     )
     return list((await session.execute(stmt)).scalars().all())
+
+
+async def list_withdrawals(
+    session: AsyncSession,
+    *,
+    status_filter: str | None = None,
+    owner_type: OwnerType | None = None,
+    limit: int = 50,
+) -> list[Withdrawal]:
+    """Return recent withdrawals across all merchants and traders for admin management."""
+    stmt = select(Withdrawal)
+    if status_filter:
+        stmt = stmt.where(Withdrawal.status == status_filter.strip().lower())
+    if owner_type:
+        stmt = stmt.where(Withdrawal.owner_type == owner_type.value)
+    stmt = stmt.order_by(Withdrawal.created_at.desc()).limit(limit)
+    return list((await session.execute(stmt)).scalars().all())

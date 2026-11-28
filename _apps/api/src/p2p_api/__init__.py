@@ -7,7 +7,6 @@ if TYPE_CHECKING:
         custom_openapi,
         export_artifacts,
         generate_python_client,
-        generate_typescript_declarations,
         get_openapi_spec,
     )
 
@@ -15,7 +14,6 @@ __all__ = [
     "custom_openapi",
     "export_artifacts",
     "generate_python_client",
-    "generate_typescript_declarations",
     "get_openapi_spec",
 ]
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from p2p_api.api.schemas import (
+    AdminOrderDetailResponse,
     AuditLogResponse,
     DisputeMessageResponse,
     TraderOrderSummaryResponse,
@@ -90,4 +91,28 @@ def to_webhook_delivery_response(
         is_success=delivery.is_success,
         error_message=delivery.error_message,
         created_at=delivery.created_at,
+    )
+
+
+def to_admin_order_detail_response(
+    order: Order, receipt_url: str | None = None
+) -> AdminOrderDetailResponse:
+    return AdminOrderDetailResponse(
+        order_id=order.id,
+        merchant_id=order.merchant_id,
+        merchant_order_id=order.merchant_order_id,
+        trader_id=order.trader_id,
+        status=order.status,
+        amount_rub=f"{order.amount_rub:.2f}",
+        amount_usdt=f"{order.amount_usdt:.6f}",
+        rate_locked=f"{order.rate_locked:.6f}",
+        platform_fee_usdt=f"{order.platform_fee_usdt:.6f}",
+        trader_spread_usdt=f"{order.trader_spread_usdt:.6f}",
+        qr_payload=order.qr_payload,
+        webhook_url=order.webhook_url,
+        accepted_at=order.accepted_at,
+        expires_at=order.expires_at,
+        receipt_url=receipt_url,
+        created_at=order.created_at,
+        updated_at=order.updated_at,
     )

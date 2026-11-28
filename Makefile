@@ -35,7 +35,7 @@ test:
 openapi: codegen
 
 codegen:
-	uv run python -m p2p_api.codegen
+	uv run --no-sync python -m p2p_api.codegen
 
 clean:
 	rm -rf .pytest_cache .ruff_cache .ty_cache

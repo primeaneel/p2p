@@ -75,6 +75,26 @@ class OrderStatusResponse(BaseModel):
     updated_at: datetime
 
 
+class AdminOrderDetailResponse(BaseModel):
+    order_id: UUID
+    merchant_id: UUID
+    merchant_order_id: str
+    trader_id: UUID | None
+    status: str
+    amount_rub: str
+    amount_usdt: str
+    rate_locked: str
+    platform_fee_usdt: str
+    trader_spread_usdt: str
+    qr_payload: str
+    webhook_url: str
+    accepted_at: datetime | None
+    expires_at: datetime
+    receipt_url: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
 class OpenDisputeRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=512)
     evidence_url: HttpUrl | None = None
