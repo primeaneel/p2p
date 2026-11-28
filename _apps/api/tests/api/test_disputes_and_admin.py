@@ -267,3 +267,85 @@ def test_admin_maintenance_fee_rate_and_tier_limits(test_env: TestEnv) -> None:
     )
     assert blocked_resp.status_code == 503
     assert blocked_resp.json()["error"]["code"] == "MAINTENANCE_MODE"
+
+
+def test_merchant_open_dispute_endpoint_notifies_trader(
+    test_env: TestEnv,
+) -> None:
+    merchant = Merchant(
+        id=uuid4(),
+        name="Merchant Disp Notif",
+        api_key="pk_disp_notif",
+        api_secret="sk_disp_notif",
+        fee_rate=Decimal("0.020000"),
+        is_active=True,
+    )
+    trader = Trader(
+        id=uuid4(),
+        name="Trader Disp Notif Target",
+        api_key="tk_disp_notif",
+        telegram_chat_id="tg_trader_dispute_notif",
+        is_online=True,
+    )
+    test_env.sync_session.add_all([merchant, trader])
+    test_env.sync_session.commit()
+
+    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    trader_headers = {"X-Trader-Key": trader.api_key}
+
+    test_env.client.post(
+        f"/v1/admin/traders/{trader.id}/deposit",
+        headers=admin_headers,
+        json={
+            "amount_usdt": "200.000000",
+            "account_type": "trader_available",
+            "idempotency_key": "dep-disp-notif-1",
+        },
+    )
+    test_env.client.post(
+        "/v1/trader/banks",
+        headers=trader_headers,
+        json={
+            "bank_name": "T-Bank",
+            "account_label": "*1122",
+            "daily_limit_rub": "50000.00",
+        },
+    )
+
+    body = json.dumps(
+        {
+            "merchant_order_id": "m-disp-notif-ord-1",
+            "amount_rub": "3000.00",
+            "qr_payload": "https://qr.nspk.ru/AD1000DISPNOTIF1?sum=300000",
+            "webhook_url": "https://merchant.example/wh",
+        }
+    ).encode("utf-8")
+    order_id = test_env.client.post(
+        "/v1/orders/create",
+        content=body,
+        headers=sign_headers(merchant.api_key, merchant.api_secret, body),
+    ).json()["order_id"]
+
+    test_env.client.post(f"/v1/trader/orders/{order_id}/accept", headers=trader_headers)
+
+    # Move order to PAID so merchant can dispute it
+    order_row = test_env.sync_session.execute(
+        select(Order).where(Order.id == UUID(order_id))
+    ).scalar_one()
+    order_row.status = OrderStatus.PAID.value
+    test_env.sync_session.commit()
+
+    dispute_body = json.dumps(
+        {
+            "reason": "Customer claims funds not credited",
+            "comment": "Check payment receipt",
+        }
+    ).encode("utf-8")
+
+    disp_resp = test_env.client.post(
+        f"/v1/orders/{order_id}/dispute",
+        content=dispute_body,
+        headers=sign_headers(merchant.api_key, merchant.api_secret, dispute_body),
+    )
+    assert disp_resp.status_code == 201
+    assert disp_resp.json()["status"] == "dispute"

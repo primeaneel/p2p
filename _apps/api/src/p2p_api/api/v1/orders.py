@@ -122,6 +122,7 @@ async def create_order_dispute(
     response: Response,
     auth: AuthMerchantDep,
     session: DbSessionDep,
+    settings: SettingsDep,
 ) -> OpenDisputeResponse:
     """Open an appeal/dispute for a paid or trader-assigned expired order."""
     try:
@@ -136,6 +137,7 @@ async def create_order_dispute(
         reason=payload.reason,
         evidence_url=str(payload.evidence_url) if payload.evidence_url else None,
         comment=payload.comment,
+        settings=settings,
     )
 
     if not created:

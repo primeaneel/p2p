@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 from p2p_domain.enums import OrderStatus, OwnerType
@@ -114,6 +115,32 @@ async def search_merchant_orders(
             )
         )
     return results
+
+
+@router.get("/orders/{order_id}", response_model=OrderStatusResponse)
+async def read_merchant_order_by_id(
+    order_id: UUID,
+    auth: AuthMerchantDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+) -> OrderStatusResponse:
+    """Return status and financial details for a merchant order from the portal."""
+    order, receipt_url = await get_merchant_order(
+        session,
+        settings=settings,
+        merchant=auth.merchant,
+        order_id=order_id,
+    )
+    return OrderStatusResponse(
+        order_id=order.id,
+        merchant_order_id=order.merchant_order_id,
+        status=order.status,
+        amount_rub=f"{order.amount_rub:.2f}",
+        amount_usdt=f"{order.amount_usdt:.6f}",
+        rate_locked=f"{order.rate_locked:.6f}",
+        receipt_url=receipt_url,
+        updated_at=order.updated_at,
+    )
 
 
 @router.post("/security/2fa/setup", response_model=SetupTotpResponse)

@@ -235,6 +235,7 @@ async def open_merchant_dispute(
     reason: str,
     evidence_url: str | None,
     comment: str | None,
+    settings: Settings | None = None,
 ) -> tuple[Dispute, Order, bool]:
     """Open or idempotently fetch a merchant dispute on a paid or expired order."""
     stmt = (
@@ -307,6 +308,17 @@ async def open_merchant_dispute(
     await session.commit()
     await session.refresh(dispute)
     await session.refresh(order)
+    if order.trader_id is not None:
+        from p2p_api.core.config import get_settings
+
+        resolved_settings = settings or get_settings()
+        await notify_trader_order_status(
+            session,
+            settings=resolved_settings,
+            trader_id=order.trader_id,
+            order_id=order.id,
+            status_text=f"dispute (мерчант открыл апелляцию: {reason})",
+        )
     return dispute, order, True
 
 
