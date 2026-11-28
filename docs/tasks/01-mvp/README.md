@@ -142,15 +142,23 @@ _apps/api/
 │   ├── services/                     # Бизнес-сервисы (ledger, orders, finance_ops, trader, merchant, admin, storage)
 │   ├── tasks/                        # Celery задачи (timers, webhooks)
 │   └── main.py                       # FastAPI фабрика и обработчики ошибок
-├── tests/                            # Декомпозированные модульные и E2E тесты
+├── tests/                            # Декомпозированные модульные и интеграционные тесты
 │   ├── conftest.py                   # Общие фикстуры, адаптеры сессий, тестовое окружение и хелперы
-│   ├── test_orders_and_qr.py         # Создание ордеров, HMAC, Rate Lock, коллизии QR, пул заявок
-│   ├── test_trader_workspace.py      # Смены трейдера, банковские счета, исполнение ордеров, отмены и рероуты
-│   ├── test_merchant_portal.py       # Кабинет мерчанта, реестр, аналитика, выводы USDT с 2FA TOTP
-│   ├── test_disputes_and_admin.py    # Сплит-скрин арбитража, чат, вердикты споров, maintenance mode
-│   ├── test_tasks_maintenance.py     # Celery Beat задачи обслуживания (лимиты, страховки, метрики, очистка)
-│   ├── test_tasks_timers.py          # SLA таймеры ордеров, таймауты и самовосстановление состояний
-│   └── test_tasks_webhooks_and_notifications.py # Доставка вебхуков, Celery очереди и Telegram-оповещения
+│   ├── api/                          # Тесты API эндпоинтов и контрактов
+│   │   ├── test_api_contracts.py     # Контракты API, HMAC-порядок, строгая валидация Decimal, health
+│   │   ├── test_orders_and_qr.py     # Создание ордеров, HMAC, Rate Lock, коллизии QR, пул заявок
+│   │   ├── test_trader_workspace.py  # Смены трейдера, банковские счета, исполнение ордеров, отмены
+│   │   ├── test_merchant_portal.py   # Кабинет мерчанта, реестр, аналитика, выводы USDT с 2FA TOTP
+│   │   └── test_disputes_and_admin.py # Сплит-скрин арбитража, чат, вердикты споров, maintenance mode
+│   ├── services/                     # Тесты сервисов бизнес-логики и интеграций
+│   │   ├── test_rate_provider.py     # Кэширование курсов в Redis, TTL и fallback при сбоях
+│   │   ├── test_notifications.py     # Сервис Telegram-уведомлений, алерты и форматирование
+│   │   ├── test_s3_storage.py        # S3/MinIO клиент чеков и вложений споров, presigned URLs
+│   │   └── test_mock_server.py       # Эмуляторы курсов валют и банковских платежей СБП
+│   └── tasks/                        # Тесты фоновых Celery задач
+│       ├── test_maintenance.py       # Celery Beat задачи обслуживания (лимиты, страховки, метрики)
+│       ├── test_timers.py            # SLA таймеры ордеров, таймауты и самовосстановление состояний
+│       └── test_webhooks_and_notifications.py # Доставка вебхуков, Celery очереди и Telegram-оповещения
 ```
 
 ---

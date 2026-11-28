@@ -10,9 +10,10 @@ from pathlib import Path
 
 from p2p_domain.security import compute_hmac_sha256
 
-_MOCK_SERVER_PATH = (
-    Path(__file__).resolve().parents[3] / "infrastructure" / "mocks" / "mock_server.py"
+_ROOT = next(
+    p for p in Path(__file__).resolve().parents if (p / "infrastructure").is_dir()
 )
+_MOCK_SERVER_PATH = _ROOT / "infrastructure" / "mocks" / "mock_server.py"
 _SPEC = importlib.util.spec_from_file_location("mock_server", _MOCK_SERVER_PATH)
 assert _SPEC is not None and _SPEC.loader is not None
 _MOCK_MOD = importlib.util.module_from_spec(_SPEC)

@@ -1,4 +1,4 @@
-"""Unit and API contract tests for Merchant Gateway, HMAC-SHA256, logging, and webhooks."""
+"""API contract, health checks, HMAC authentication order, and JSON validation tests."""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ from decimal import Decimal
 from uuid import uuid4
 
 import fakeredis
-import httpx
-import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 from p2p_api.api.deps import AuthenticatedRequest, authenticate_merchant, get_redis
@@ -17,7 +15,6 @@ from p2p_api.db.models import Merchant, Order, OrderStatus
 from p2p_api.db.redis import MAINTENANCE_MODE_KEY
 from p2p_api.db.session import get_db_session
 from p2p_api.main import create_app
-from p2p_api.services.rate_provider import RATE_CACHE_KEY, RateProvider
 from p2p_api.tasks.webhooks import WEBHOOK_RETRY_DELAYS_SECONDS
 from pytest_mock import MockerFixture
 
@@ -194,40 +191,3 @@ def test_create_order_idempotent_replay_and_get_order(
         get_resp = client.get(f"/v1/orders/{existing_order.id}")
         assert get_resp.status_code == 200
         assert get_resp.json()["receipt_url"] is None
-
-
-@pytest.mark.anyio
-async def test_rate_provider_caches_in_fakeredis_and_falls_back(
-    mocker: MockerFixture,
-) -> None:
-    fake_redis = fakeredis.FakeAsyncRedis(decode_responses=True)
-    settings = Settings(
-        rate_provider_url="http://mock-services:8090/v1/rate/usdt-rub",
-        default_exchange_rate=Decimal("90.000000"),
-    )
-    provider = RateProvider(settings=settings, redis_client=fake_redis)
-
-    mock_response = mocker.MagicMock()
-    mock_response.raise_for_status.return_value = None
-    mock_response.json.return_value = {"rate": "91.750000"}
-    http_get = mocker.patch(
-        "httpx.AsyncClient.get",
-        new=mocker.AsyncMock(return_value=mock_response),
-    )
-
-    # First call hits external provider and caches in FakeAsyncRedis
-    rate1 = await provider.get_usdt_rub_rate()
-    assert rate1 == Decimal("91.750000")
-    assert await fake_redis.get(RATE_CACHE_KEY) == "91.750000"
-    assert http_get.await_count == 1
-
-    # Second call reads from FakeAsyncRedis without HTTP call
-    rate2 = await provider.get_usdt_rub_rate()
-    assert rate2 == Decimal("91.750000")
-    assert http_get.await_count == 1
-
-    # On cache miss + provider outage, falls back to default_exchange_rate
-    await fake_redis.delete(RATE_CACHE_KEY)
-    http_get.side_effect = httpx.ConnectError("mock down")
-    rate3 = await provider.get_usdt_rub_rate()
-    assert rate3 == Decimal("90.000000")
