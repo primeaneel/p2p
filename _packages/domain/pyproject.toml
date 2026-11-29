@@ -4,10 +4,17 @@ build-backend = "hatchling.build"
 
 [project]
 name = "p2p-domain"
-version = "0.1.0"
-description = "Pure financial math, state machine, QR/PDF validators, and HMAC primitives"
+version = "0.0.0"
 requires-python = ">=3.15"
-dependencies = ["pypdf>=5.1.0"]
+dependencies = [
+  "cryptography>=44.0.0",
+  "opencv-python-headless>=4.11.0",
+  "pwdlib[argon2]>=0.2.1",
+  "pyjwt[crypto]>=2.10.0",
+  "pyotp>=2.9.0",
+  "pypdf>=5.1.0",
+  "qrcode[pil]>=8.0",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/p2p_domain"]

@@ -209,3 +209,36 @@ def parse_and_validate_qr(
     raise QrInvalidFormatError(
         "QR must start with https://qr.nspk.ru/ or follow GOST R 56042-2014 (ST00012)"
     )
+
+
+def generate_qr_png_bytes(payload: str, box_size: int = 10, border: int = 2) -> bytes:
+    """Generate high-contrast PNG image bytes for QR payload using qrcode."""
+    import io
+
+    import qrcode
+
+    qr = qrcode.QRCode(
+        version=1,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=box_size,
+        border=border,
+    )
+    qr.add_data(payload)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buffer = io.BytesIO()
+    img.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def decode_qr_image_bytes(image_bytes: bytes) -> str | None:
+    """Decode and extract QR payload text from image bytes using OpenCV detector."""
+    import cv2
+    import numpy as np
+
+    arr = np.frombuffer(image_bytes, dtype=np.uint8)
+    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if img is None:
+        return None
+    val, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
+    return str(val) if val else None

@@ -4,22 +4,35 @@ build-backend = "hatchling.build"
 
 [project]
 name = "api"
-version = "0.1.0"
-description = "P2P Processing Platform Backend API"
+version = "0.0.0"
 requires-python = ">=3.15"
 dependencies = [
+  "aiogram>=3.15.0",
   "alembic>=1.14.0",
   "asyncpg>=0.30.0",
   "boto3>=1.36.0",
-  "celery>=5.4.0",
+  "celery[redis]>=5.4.0",
+  "cryptography>=44.0.0",
   "fastapi[standard]>=0.165.0",
+  "flower>=2.0.0",
+  "gunicorn>=23.0.0",
   "httpx>=0.28.0",
+  "opencv-python-headless>=4.11.0",
+  "orjson>=3.10.0",
   "p2p-domain",
   "p2p-observability",
+  "pwdlib[argon2]>=0.2.1",
   "pydantic>=2.10.0",
   "pydantic-settings>=2.7.0",
+  "pyjwt[crypto]>=2.10.0",
+  "pyotp>=2.9.0",
+  "python-multipart>=0.0.20",
+  "pyzbar>=0.1.9",
+  "qrcode[pil]>=8.0",
   "redis>=5.2.0",
   "sqlalchemy[asyncio]>=2.0.36,<2.1.0",
+  "tenacity>=9.0.0",
+  "tronpy>=0.5.0",
 ]
 
 [tool.uv.sources]
@@ -30,4 +43,10 @@ p2p-observability = { workspace = true }
 packages = ["src/p2p_api"]
 
 [dependency-groups]
-dev = ["fakeredis>=2.41.0", "pytest-mock>=3.17.0"]
+dev = [
+  "fakeredis>=2.41.0",
+  "freezegun>=1.5.0",
+  "polyfactory>=2.18.0",
+  "pytest-mock>=3.17.0",
+  "time-machine>=2.16.0",
+]

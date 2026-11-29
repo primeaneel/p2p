@@ -47,6 +47,18 @@ class HealthResponse(BaseModel):
     checks: dict[str, str] = Field(default_factory=dict)
 
 
+class TokenRequest(BaseModel):
+    api_key: str
+    password: str = ""
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+
 class CreateOrderRequest(BaseModel):
     merchant_order_id: str = Field(min_length=1, max_length=128)
     amount_rub: StrictAmountRub

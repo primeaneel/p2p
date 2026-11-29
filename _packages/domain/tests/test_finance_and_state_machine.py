@@ -105,3 +105,29 @@ def test_hmac_signature_verification() -> None:
     sig = compute_hmac_sha256("secret-key", raw)
     assert verify_hmac_signature("secret-key", raw, sig) is True
     assert verify_hmac_signature("secret-key", raw, "0" * 64) is False
+
+
+def test_trc20_blockchain_validation_and_fees() -> None:
+    """Verify TRC-20 USDT contract address checking, validation, and energy burn estimation."""
+    from p2p_domain.blockchain import (
+        USDT_TRC20_CONTRACT_MAINNET,
+        estimate_trc20_transfer_fee_sun,
+        is_usdt_trc20_contract,
+        is_valid_trc20_address,
+        sun_to_trx,
+    )
+
+    assert is_valid_trc20_address("TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t") is True
+    assert is_valid_trc20_address("TFakeAddress123") is False
+    assert is_valid_trc20_address("0x1234567890abcdef") is False
+    assert is_valid_trc20_address("") is False
+
+    assert is_usdt_trc20_contract(USDT_TRC20_CONTRACT_MAINNET) is True
+    assert is_usdt_trc20_contract("TR7FakeContract") is False
+
+    fee_sun = estimate_trc20_transfer_fee_sun(
+        energy_required=32_000, sun_per_energy=420
+    )
+    assert fee_sun == 13_440_000
+    fee_trx = sun_to_trx(fee_sun)
+    assert fee_trx == Decimal("13.44")

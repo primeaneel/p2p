@@ -1,4 +1,4 @@
-"""Cryptographic helpers for Merchant API HMAC-SHA256 authentication, webhooks, and 2FA TOTP."""
+"""Cryptographic helpers for Merchant API HMAC-SHA256 authentication, 2FA TOTP, JWT, passwords, and symmetric encryption."""
 
 from __future__ import annotations
 
@@ -6,8 +6,16 @@ import base64
 import hashlib
 import hmac
 import secrets
-import struct
 import time
+from typing import Any
+
+import jwt
+import orjson
+import pyotp
+from cryptography.fernet import Fernet
+from pwdlib import PasswordHash
+
+_PASSWORD_HASHER = PasswordHash.recommended()
 
 
 def compute_hmac_sha256(secret: str, raw_body: bytes) -> str:
@@ -17,6 +25,11 @@ def compute_hmac_sha256(secret: str, raw_body: bytes) -> str:
         msg=raw_body,
         digestmod=hashlib.sha256,
     ).hexdigest()
+
+
+def canonical_json_bytes(payload: Any) -> bytes:
+    """Serialize payload to deterministic canonical sorted-key JSON bytes via orjson."""
+    return orjson.dumps(payload, option=orjson.OPT_SORT_KEYS)
 
 
 def verify_hmac_signature(
@@ -48,9 +61,19 @@ def generate_api_secret() -> str:
     return f"sk_{secrets.token_urlsafe(32)}"
 
 
-def generate_totp_secret(num_bytes: int = 20) -> str:
-    """Generate a Base32-encoded TOTP secret compatible with RFC 6238."""
-    return base64.b32encode(secrets.token_bytes(num_bytes)).decode("ascii").rstrip("=")
+def generate_totp_secret() -> str:
+    """Generate a Base32-encoded TOTP secret compatible with RFC 6238 using pyotp."""
+    return pyotp.random_base32()
+
+
+def get_totp_provisioning_uri(
+    secret: str,
+    account_name: str,
+    issuer_name: str = "P2P Processing",
+) -> str:
+    """Generate Google Authenticator otpauth:// URI for QR code setup."""
+    totp = pyotp.TOTP(secret.strip().upper(), interval=30)
+    return totp.provisioning_uri(name=account_name, issuer_name=issuer_name)
 
 
 def compute_totp(
@@ -60,18 +83,11 @@ def compute_totp(
     step_seconds: int = 30,
     digits: int = 6,
 ) -> str:
-    """Compute RFC 6238 TOTP code for a Base32 secret at a given UNIX timestamp."""
+    """Compute RFC 6238 TOTP code for a Base32 secret at a given UNIX timestamp using pyotp."""
     normalized = secret.strip().upper().replace(" ", "")
-    padding = "=" * ((8 - len(normalized) % 8) % 8)
-    key = base64.b32decode(normalized + padding, casefold=True)
-    counter = int((time.time() if timestamp is None else timestamp) // step_seconds)
-    msg = struct.pack(">Q", counter)
-    digest = hmac.new(key, msg, hashlib.sha1).digest()
-    offset = digest[-1] & 0x0F
-    code_int = (struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF) % (
-        10**digits
-    )
-    return f"{code_int:0{digits}d}"
+    totp = pyotp.TOTP(normalized, interval=step_seconds, digits=digits)
+    for_time = int(time.time() if timestamp is None else timestamp)
+    return totp.at(for_time)
 
 
 def verify_totp(
@@ -82,23 +98,65 @@ def verify_totp(
     step_seconds: int = 30,
     window: int = 1,
 ) -> bool:
-    """Verify a 6-digit RFC 6238 TOTP code with constant-time comparison."""
+    """Verify a 6-digit RFC 6238 TOTP code with time window tolerance using pyotp."""
     if not secret or not code:
         return False
     cleaned = code.strip()
     if len(cleaned) != 6 or not cleaned.isdigit():
         return False
-
-    now_ts = time.time() if timestamp is None else timestamp
+    normalized = secret.strip().upper().replace(" ", "")
     try:
-        for delta in range(-window, window + 1):
-            candidate = compute_totp(
-                secret,
-                timestamp=now_ts + (delta * step_seconds),
-                step_seconds=step_seconds,
-            )
-            if hmac.compare_digest(candidate, cleaned):
-                return True
+        totp = pyotp.TOTP(normalized, interval=step_seconds, digits=6)
+        for_time = int(time.time() if timestamp is None else timestamp)
+        return bool(totp.verify(cleaned, for_time=for_time, valid_window=window))
     except Exception:
         return False
-    return False
+
+
+def create_jwt_token(
+    payload: dict[str, Any],
+    secret_key: str,
+    *,
+    expires_in_seconds: int = 3600,
+) -> str:
+    """Issue a signed JWT HS256 access token with expiration timestamp."""
+    claims = dict(payload)
+    now = int(time.time())
+    claims.setdefault("iat", now)
+    claims.setdefault("exp", now + expires_in_seconds)
+    return jwt.encode(claims, secret_key, algorithm="HS256")
+
+
+def decode_jwt_token(token: str, secret_key: str) -> dict[str, Any]:
+    """Decode and validate a signed JWT HS256 access token."""
+    return jwt.decode(token, secret_key, algorithms=["HS256"])
+
+
+def hash_password(password: str) -> str:
+    """Hash plaintext password using recommended Argon2 algorithm via pwdlib."""
+    return _PASSWORD_HASHER.hash(password)
+
+
+def verify_password(password: str, hashed_password: str) -> bool:
+    """Verify plaintext password against an Argon2 hash in constant time."""
+    return _PASSWORD_HASHER.verify(password, hashed_password)
+
+
+def _derive_fernet_key(secret_key: str) -> bytes:
+    """Derive 32-byte URL-safe base64 key suitable for Fernet from any string."""
+    digest = hashlib.sha256(secret_key.encode("utf-8")).digest()
+    return base64.urlsafe_b64encode(digest)
+
+
+def encrypt_symmetric(data: str, secret_key: str) -> str:
+    """Encrypt sensitive string payload with Fernet symmetric AES-CBC/HMAC encryption."""
+    fernet = Fernet(_derive_fernet_key(secret_key))
+    encrypted_bytes = fernet.encrypt(data.encode("utf-8"))
+    return encrypted_bytes.decode("ascii")
+
+
+def decrypt_symmetric(token: str, secret_key: str) -> str:
+    """Decrypt Fernet symmetric ciphertext back to plaintext string."""
+    fernet = Fernet(_derive_fernet_key(secret_key))
+    decrypted_bytes = fernet.decrypt(token.encode("ascii"))
+    return decrypted_bytes.decode("utf-8")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from typing import Any
 from uuid import UUID
@@ -16,6 +17,18 @@ from p2p_api.db.models import Order, Trader
 logger = logging.getLogger(__name__)
 
 
+def create_aiogram_bot(token: str | None) -> Any:
+    """Initialize aiogram Bot instance if token is configured."""
+    if not token:
+        return None
+    try:
+        from aiogram import Bot
+
+        return Bot(token=token)
+    except Exception:
+        return None
+
+
 async def send_telegram_alert(
     *,
     settings: Settings,
@@ -24,6 +37,21 @@ async def send_telegram_alert(
 ) -> bool:
     """Dispatch a Telegram message via bot API or local mock server."""
     base_url = settings.telegram_api_url.rstrip("/")
+    if settings.telegram_bot_token and "api.telegram.org" in base_url:
+        bot = create_aiogram_bot(settings.telegram_bot_token)
+        if bot is not None:
+            try:
+                await bot.send_message(chat_id=chat_id, text=text)
+                await bot.session.close()
+                logger.info(
+                    "Telegram notification delivered via aiogram to %s", chat_id
+                )
+                return True
+            except Exception as exc:
+                logger.warning("Aiogram delivery failed: %s, falling back to HTTP", exc)
+                with contextlib.suppress(Exception):
+                    await bot.session.close()
+
     target_url = (
         f"{base_url}/bot{settings.telegram_bot_token}/sendMessage"
         if settings.telegram_bot_token and "api.telegram.org" in base_url

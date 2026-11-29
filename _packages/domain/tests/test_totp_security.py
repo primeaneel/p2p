@@ -4,9 +4,16 @@ from __future__ import annotations
 
 from p2p_domain.security import (
     compute_totp,
+    create_jwt_token,
+    decode_jwt_token,
+    decrypt_symmetric,
+    encrypt_symmetric,
     generate_api_key,
     generate_api_secret,
     generate_totp_secret,
+    get_totp_provisioning_uri,
+    hash_password,
+    verify_password,
     verify_totp,
 )
 
@@ -43,3 +50,46 @@ def test_api_key_and_secret_generation() -> None:
     sk = generate_api_secret()
     assert sk.startswith("sk_")
     assert len(sk) >= 40
+
+
+def test_totp_provisioning_uri() -> None:
+    """Verify otpauth:// URI formatting for Google Authenticator QR setup."""
+    secret = generate_totp_secret()
+    uri = get_totp_provisioning_uri(secret, account_name="trader@example.com")
+    assert uri.startswith("otpauth://totp/")
+    assert "secret=" in uri
+    assert "trader" in uri
+
+
+def test_jwt_issuance_and_decoding() -> None:
+    """Verify JWT token signing with HS256, expiration, and payload decoding."""
+    secret_key = "a_very_secure_and_long_jwt_secret_key_32bytes"
+    payload = {"sub": "trader-42", "role": "trader"}
+    token = create_jwt_token(payload, secret_key, expires_in_seconds=600)
+    assert len(token.split(".")) == 3
+
+    decoded = decode_jwt_token(token, secret_key)
+    assert decoded["sub"] == "trader-42"
+    assert decoded["role"] == "trader"
+    assert "exp" in decoded
+
+
+def test_argon2_password_hashing() -> None:
+    """Verify Argon2 password hashing and verification via pwdlib."""
+    raw = "P2P_Super_Secure_Pass#2026"
+    hashed = hash_password(raw)
+    assert hashed != raw
+    assert "$argon2" in hashed
+    assert verify_password(raw, hashed) is True
+    assert verify_password("WrongPassword", hashed) is False
+
+
+def test_fernet_symmetric_encryption() -> None:
+    """Verify Fernet AES symmetric encryption and decryption for sensitive DB fields."""
+    key = "master_db_encryption_key_string"
+    sensitive = "sk_live_super_secret_merchant_key_12345"
+    encrypted = encrypt_symmetric(sensitive, key)
+    assert encrypted != sensitive
+
+    decrypted = decrypt_symmetric(encrypted, key)
+    assert decrypted == sensitive

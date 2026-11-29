@@ -12,7 +12,11 @@ from p2p_domain.exceptions import (
     QrTtlTooLowError,
 )
 from p2p_domain.pdf_receipt import verify_pdf_receipt
-from p2p_domain.qr import parse_and_validate_qr
+from p2p_domain.qr import (
+    decode_qr_image_bytes,
+    generate_qr_png_bytes,
+    parse_and_validate_qr,
+)
 
 
 def _build_minimal_pdf(*, producer: str, creator: str, text_line: str) -> bytes:
@@ -140,3 +144,17 @@ def test_pdf_receipt_verification_success_and_editor_rejection() -> None:
         order_accepted_at=accepted_at,
     )
     assert early_res.verified is False
+
+
+def test_qr_code_image_generation_and_detection() -> None:
+    """Verify PNG QR image generation via qrcode and payload decoding via OpenCV."""
+    payload = "https://qr.nspk.ru/AD1000VALIDTEST?sum=500000"
+    qr_png = generate_qr_png_bytes(payload)
+    assert len(qr_png) > 100
+    assert qr_png[:8] == b"\x89PNG\r\n\x1a\n"
+
+    decoded = decode_qr_image_bytes(qr_png)
+    assert decoded == payload
+
+    empty_decoded = decode_qr_image_bytes(b"not an image")
+    assert empty_decoded is None

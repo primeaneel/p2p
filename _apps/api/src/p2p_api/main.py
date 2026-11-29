@@ -57,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="0.1.0",
         docs_url="/docs",
         redoc_url="/redoc",
+        default_response_class=JSONResponse,
         lifespan=lifespan,
     )
     app.state.settings = cfg

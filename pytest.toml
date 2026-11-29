@@ -1,2 +1,5 @@
-[tool.pytest]
+[pytest]
 testpaths = ["_apps", "_packages"]
+filterwarnings = [
+  "ignore:.*ORJSONResponse is deprecated.*:fastapi.exceptions.FastAPIDeprecationWarning",
+]

@@ -375,6 +375,33 @@ services:
     networks:
       - p2p-net
 
+  celery-flower:
+    build:
+      context: ..
+      dockerfile: _apps/api/Dockerfile
+    container_name: p2p-celery-flower
+    command:
+      [
+        "uv",
+        "run",
+        "--no-sync",
+        "celery",
+        "-A",
+        "p2p_api.tasks.celery_app:celery_app",
+        "flower",
+        "--port=5555",
+      ]
+    environment:
+      P2P_CELERY_BROKER_URL: ${P2P_CELERY_BROKER_URL:-redis://redis:6379/1}
+      P2P_CELERY_RESULT_BACKEND: ${P2P_CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+    ports:
+      - "5555:5555"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - p2p-net
+
 volumes:
   pg_data:
   redis_data:

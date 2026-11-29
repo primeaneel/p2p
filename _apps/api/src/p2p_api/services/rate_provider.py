@@ -4,16 +4,36 @@ from __future__ import annotations
 
 import logging
 from decimal import Decimal, InvalidOperation
+from typing import Any
 
 import httpx
 from p2p_domain.finance import quantize_usdt
 from redis.asyncio import Redis
+from tenacity import (
+    retry,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
 
 from p2p_api.core.config import Settings
 
 logger = logging.getLogger(__name__)
 
 RATE_CACHE_KEY = "rate:usdt_rub:latest"
+
+
+@retry(
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=0.1, min=0.1, max=1.0),
+    retry=retry_if_exception_type(httpx.HTTPError),
+    reraise=True,
+)
+async def _fetch_rate_http(client: httpx.AsyncClient, url: str) -> dict[str, Any]:
+    """Fetch JSON rate payload from external provider with exponential backoff retries."""
+    response = await client.get(url)
+    response.raise_for_status()
+    return response.json()
 
 
 class RateProvider:
@@ -38,9 +58,9 @@ class RateProvider:
                 async with httpx.AsyncClient(
                     timeout=self._settings.rate_provider_timeout_seconds
                 ) as client:
-                    response = await client.get(self._settings.rate_provider_url)
-                    response.raise_for_status()
-                    data = response.json()
+                    data = await _fetch_rate_http(
+                        client, self._settings.rate_provider_url
+                    )
                     raw_rate = str(data["rate"])
                     rate = quantize_usdt(Decimal(raw_rate))
                     if rate > Decimal("0") and self._redis is not None:

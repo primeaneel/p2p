@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     whitelist_unlock_delay_hours: int = 24
     insurance_lock_days: int = 5
 
+    jwt_secret_key: str = "jwt_dev_secret_change_me_in_production"
+    jwt_access_token_expires_seconds: int = 3600
+    jwt_refresh_token_expires_seconds: int = 86400 * 7
+
     telegram_bot_token: str | None = None
     telegram_api_url: str = "http://localhost:8088/v1/telegram"
 
