@@ -21,10 +21,6 @@ TAGS_METADATA: list[dict[str, str]] = [
         "description": "Merchant Gateway API for payment orders (creation, status, and disputes)",
     },
     {
-        "name": "merchant-portal",
-        "description": "Merchant self-service portal (profile, balances, registry, 2FA, withdrawals)",
-    },
-    {
         "name": "trader",
         "description": "Trader workspace (shifts, bank profiles, order pool, receipt upload, withdrawals)",
     },

@@ -13,5 +13,11 @@ export default defineConfig({
   sortImports: true,
   sortPackageJson: true,
 
-  ignorePatterns: ["node_modules/**", "dist/**", "build/**", "coverage/**"],
+  ignorePatterns: [
+    "node_modules/**",
+    "dist/**",
+    "build/**",
+    "coverage/**",
+    "_apps/api/generated/**",
+  ],
 });

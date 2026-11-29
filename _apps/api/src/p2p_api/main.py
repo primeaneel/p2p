@@ -21,7 +21,6 @@ from p2p_observability.telemetry import configure_telemetry, instrument_fastapi_
 from p2p_api.api.health import router as health_router
 from p2p_api.api.schemas import ErrorDetail, ErrorEnvelope
 from p2p_api.api.v1.admin import router as admin_router
-from p2p_api.api.v1.merchant_portal import router as merchant_portal_router
 from p2p_api.api.v1.orders import router as merchant_orders_router
 from p2p_api.api.v1.trader import router as trader_router
 from p2p_api.core.config import Settings, get_settings
@@ -113,7 +112,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(merchant_orders_router)
-    app.include_router(merchant_portal_router)
     app.include_router(trader_router)
     app.include_router(admin_router)
 

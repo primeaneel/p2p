@@ -34,7 +34,7 @@ from p2p_api.db.models import (
 )
 from p2p_api.db.redis import MAINTENANCE_MODE_KEY, is_maintenance_mode
 from p2p_api.services.audit import record_audit_log
-from p2p_api.services.merchant_portal import get_merchant_balances
+from p2p_api.services.ledger import get_or_create_account
 from p2p_api.services.storage import S3ReceiptStorage
 from p2p_api.services.trader import get_trader_balances
 
@@ -407,8 +407,19 @@ async def get_admin_merchant(
     ).scalar_one_or_none()
     if merchant is None:
         raise ResourceNotFoundError("Merchant not found")
-    balances = await get_merchant_balances(session, merchant_id=merchant.id)
-    return merchant, balances.available_usdt, balances.frozen_usdt
+    avail = await get_or_create_account(
+        session,
+        account_type=AccountType.MERCHANT_AVAILABLE,
+        owner_type=OwnerType.MERCHANT,
+        owner_id=merchant.id,
+    )
+    frozen = await get_or_create_account(
+        session,
+        account_type=AccountType.MERCHANT_FROZEN,
+        owner_type=OwnerType.MERCHANT,
+        owner_id=merchant.id,
+    )
+    return merchant, avail.balance_usdt, frozen.balance_usdt
 
 
 async def update_merchant_status(

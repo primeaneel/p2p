@@ -16,7 +16,7 @@ from sqlalchemy import select
 from p2p_api.api.deps import DbSessionDep, SettingsDep
 from p2p_api.api.schemas import TokenRequest, TokenResponse
 from p2p_api.core.config import Settings
-from p2p_api.db.models import Merchant, Trader
+from p2p_api.db.models import Trader
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 
@@ -67,28 +67,6 @@ async def trader_login(
         raise UnauthorizedError("Invalid trader credentials")
 
     return await _issue_tokens(str(trader.id), "trader", settings)
-
-
-@router.post("/token/merchant", response_model=TokenResponse)
-async def merchant_login(
-    body: TokenRequest,
-    session: DbSessionDep,
-    settings: SettingsDep,
-) -> TokenResponse:
-    """Authenticate a merchant by API key + password and return JWT access/refresh tokens."""
-    stmt = select(Merchant).where(
-        Merchant.api_key == body.api_key,
-        Merchant.is_active.is_(True),
-    )
-    merchant = (await session.execute(stmt)).scalar_one_or_none()
-    if merchant is None:
-        raise UnauthorizedError("Invalid merchant credentials")
-
-    merchant_pwd = getattr(merchant, "password_hash", None)
-    if merchant_pwd and not verify_password(body.password, str(merchant_pwd)):
-        raise UnauthorizedError("Invalid merchant credentials")
-
-    return await _issue_tokens(str(merchant.id), "merchant", settings)
 
 
 @router.post("/refresh", response_model=TokenResponse)

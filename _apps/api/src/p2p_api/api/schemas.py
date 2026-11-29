@@ -241,36 +241,6 @@ class ReceiptSubmitResponse(BaseModel):
     failure_reason: str | None
 
 
-class PeriodAnalyticsResponse(BaseModel):
-    total_orders: int
-    paid_orders: int
-    conversion_rate: str
-    turnover_rub: str
-    turnover_usdt: str
-
-
-class MerchantAnalyticsResponse(BaseModel):
-    daily: PeriodAnalyticsResponse
-    monthly: PeriodAnalyticsResponse
-
-
-class MerchantBalancesResponse(BaseModel):
-    available_usdt: str
-    frozen_usdt: str
-
-
-class MerchantProfileResponse(BaseModel):
-    merchant_id: UUID
-    name: str
-    fee_rate: str
-    is_active: bool
-    available_usdt: str
-    frozen_usdt: str
-    whitelist_address: str | None = None
-    whitelist_unlock_at: datetime | None = None
-    has_totp_enabled: bool = False
-
-
 class MaintenanceModeRequest(BaseModel):
     enabled: bool
 
