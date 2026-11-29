@@ -18,6 +18,6 @@ export default defineConfig({
     "dist/**",
     "build/**",
     "coverage/**",
-    "_apps/api/generated/**",
+    "generated/**",
   ],
 });
