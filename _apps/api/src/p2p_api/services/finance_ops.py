@@ -24,6 +24,7 @@ from p2p_api.db.models import (
     Merchant,
     OwnerType,
     Trader,
+    User,
     Withdrawal,
     WithdrawalStatus,
 )
@@ -38,6 +39,7 @@ from p2p_api.services.ledger import (
 
 
 def _as_utc(dt: datetime) -> datetime:
+    """Normalize datetime to timezone-aware UTC."""
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
 
 
@@ -46,8 +48,11 @@ async def _load_owner_for_update(
     *,
     owner_type: OwnerType,
     owner_id: UUID,
-) -> Merchant | Trader:
-    if owner_type == OwnerType.TRADER:
+) -> Merchant | Trader | User:
+    """Load user, merchant or trader record with row-level lock for transactional mutation."""
+    if owner_type == OwnerType.USER:
+        stmt = select(User).where(User.id == owner_id).with_for_update()
+    elif owner_type == OwnerType.TRADER:
         stmt = select(Trader).where(Trader.id == owner_id).with_for_update()
     elif owner_type == OwnerType.MERCHANT:
         stmt = select(Merchant).where(Merchant.id == owner_id).with_for_update()
@@ -77,7 +82,11 @@ async def deposit_owner_usdt(
     allowed_accounts = (
         {AccountType.TRADER_AVAILABLE, AccountType.TRADER_INSURANCE}
         if owner_type == OwnerType.TRADER
-        else {AccountType.MERCHANT_AVAILABLE}
+        else (
+            {AccountType.USER_AVAILABLE}
+            if owner_type == OwnerType.USER
+            else {AccountType.MERCHANT_AVAILABLE}
+        )
     )
     if account_type not in allowed_accounts:
         raise WithdrawalPolicyError("Unsupported target deposit account type")

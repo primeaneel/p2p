@@ -19,7 +19,7 @@ async def test_s3_upload_and_presigned_url_use_private_bucket_and_public_endpoin
         f"http://localhost:9000/{Params['Bucket']}/{Params['Key']}?X-Amz-Signature=abc"
     )
     boto_client_spy = mocker.patch(
-        "p2p_api.services.storage.boto3.client",
+        "p2p_storage.s3.boto3.client",
         return_value=fake_client,
     )
 

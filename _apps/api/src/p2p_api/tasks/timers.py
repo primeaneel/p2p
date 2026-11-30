@@ -10,9 +10,22 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from p2p_api.core.config import get_settings
-from p2p_api.db.models import Dispute, Order, OrderStatus, OwnerType
+from p2p_api.db.models import (
+    AccountType,
+    Dispute,
+    LedgerDirection,
+    LedgerReferenceType,
+    Order,
+    OrderStatus,
+    OwnerType,
+)
 from p2p_api.db.session import get_session_factory
 from p2p_api.services.audit import record_audit_log
+from p2p_api.services.ledger import (
+    LedgerLine,
+    get_or_create_account,
+    post_transaction,
+)
 from p2p_api.services.notifications import notify_trader_order_status
 from p2p_api.services.orders import (
     dispatch_order_status_webhook,
@@ -26,6 +39,7 @@ logger = logging.getLogger(__name__)
 async def _expire_unclaimed_created_orders(
     session: AsyncSession, *, now: datetime
 ) -> int:
+    """Transition unclaimed created orders to expired status upon TTL exhaustion."""
     stmt = (
         select(Order)
         .where(
@@ -40,6 +54,30 @@ async def _expire_unclaimed_created_orders(
     for order in orders:
         assert_transition_allowed(OrderStatus.CREATED, OrderStatus.EXPIRED)
         order.status = OrderStatus.EXPIRED.value
+        if order.user_id is not None:
+            total_held = order.amount_usdt + order.platform_fee_usdt
+            user_avail = await get_or_create_account(
+                session,
+                account_type=AccountType.USER_AVAILABLE,
+                owner_type=OwnerType.USER,
+                owner_id=order.user_id,
+            )
+            user_frozen = await get_or_create_account(
+                session,
+                account_type=AccountType.USER_FROZEN,
+                owner_type=OwnerType.USER,
+                owner_id=order.user_id,
+            )
+            await post_transaction(
+                session,
+                lines=[
+                    LedgerLine(user_frozen.id, LedgerDirection.DEBIT, total_held),
+                    LedgerLine(user_avail.id, LedgerDirection.CREDIT, total_held),
+                ],
+                reference_type=LedgerReferenceType.ORDER,
+                reference_id=order.id,
+                idempotency_key=f"order:{order.id}:unclaimed_expire:user_unfreeze",
+            )
         reason = (
             "qr_expired_unclaimed"
             if order.qr_expires_at is not None and order.qr_expires_at <= now
@@ -65,6 +103,7 @@ async def _expire_unclaimed_created_orders(
 async def _handle_expired_processing_orders(
     session: AsyncSession, *, now: datetime
 ) -> int:
+    """Reroute or expire processing orders whose TTL or dynamic QR has expired."""
     settings = get_settings()
     stmt = (
         select(Order.id)
@@ -95,6 +134,7 @@ async def _handle_expired_processing_orders(
 async def _handle_awaiting_receipt_timeouts(
     session: AsyncSession, *, now: datetime
 ) -> int:
+    """Escalate orders from awaiting_receipt to on_hold when the upload grace period expires."""
     settings = get_settings()
     stmt = (
         select(Order)
@@ -137,6 +177,7 @@ async def _handle_awaiting_receipt_timeouts(
 
 
 async def _handle_on_hold_timeouts(session: AsyncSession, *, now: datetime) -> int:
+    """Escalate orders from on_hold to dispute when the review window expires."""
     settings = get_settings()
     stmt = (
         select(Order)

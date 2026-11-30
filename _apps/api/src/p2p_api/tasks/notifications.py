@@ -90,6 +90,7 @@ def broadcast_pool_order_notification(
     settings = get_settings()
 
     async def _broadcast() -> int:
+        """Fetch order and broadcast Telegram notification to online pool traders."""
         try:
             parsed_id = UUID(order_id)
         except Exception:

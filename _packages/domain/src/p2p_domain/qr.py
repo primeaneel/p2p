@@ -27,9 +27,14 @@ class ParsedQr:
     qr_hash: str
     amount_rub: Decimal
     qr_expires_at: datetime | None
+    merchant_name: str | None = None
+    account_number: str | None = None
+    bank_name: str | None = None
+    payment_purpose: str | None = None
 
 
 def _parse_kopecks_to_rub(raw_sum: str) -> Decimal:
+    """Parse kopecks string value and convert to quantized RUB Decimal."""
     try:
         kopecks = Decimal(raw_sum.strip())
     except InvalidOperation as exc:
@@ -46,6 +51,7 @@ def _parse_ttl_timestamp(
     now: datetime,
     min_remaining_ttl_seconds: int,
 ) -> datetime | None:
+    """Parse QR expiration timestamp and validate minimum remaining lifetime."""
     if ttl_value is not None:
         try:
             ttl_seconds = int(ttl_value.strip())
@@ -81,10 +87,11 @@ def _parse_ttl_timestamp(
 def _parse_nspk_url(
     raw_qr: str,
     *,
-    expected_amount_rub: Decimal,
+    expected_amount_rub: Decimal | None = None,
     min_remaining_ttl_seconds: int,
     now: datetime,
 ) -> ParsedQr:
+    """Validate NSPK URL format, compare amount, check TTL, and calculate payload hash."""
     parsed = urlparse(raw_qr)
     if parsed.scheme.lower() != "https" or parsed.netloc.lower() != "qr.nspk.ru":
         raise QrInvalidFormatError("NSPK QR must start with https://qr.nspk.ru/")
@@ -98,7 +105,9 @@ def _parse_nspk_url(
     if raw_sum is None:
         raise QrAmountMismatchError("NSPK QR payload does not contain sum parameter")
     qr_amount_rub = _parse_kopecks_to_rub(raw_sum)
-    if qr_amount_rub != quantize_rub(expected_amount_rub):
+    if expected_amount_rub is not None and qr_amount_rub != quantize_rub(
+        expected_amount_rub
+    ):
         raise QrAmountMismatchError(
             f"QR amount {qr_amount_rub} does not match expected {quantize_rub(expected_amount_rub)}"
         )
@@ -115,21 +124,24 @@ def _parse_nspk_url(
         ("https", "qr.nspk.ru", parsed.path.rstrip("/"), "", normalized_query, "")
     )
     qr_hash = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    bank_id = params.get("bank")
     return ParsedQr(
         normalized_payload=normalized,
         qr_hash=qr_hash,
         amount_rub=qr_amount_rub,
         qr_expires_at=qr_expires_at,
+        bank_name=f"Bank {bank_id}" if bank_id else None,
     )
 
 
 def _parse_gost_qr(
     raw_qr: str,
     *,
-    expected_amount_rub: Decimal,
+    expected_amount_rub: Decimal | None = None,
     min_remaining_ttl_seconds: int,
     now: datetime,
 ) -> ParsedQr:
+    """Validate GOST R 56042-2014 QR format, compare amount, and calculate payload hash."""
     segments = [seg for seg in raw_qr.split("|") if seg]
     if len(segments) < 2:
         raise QrInvalidFormatError("GOST R 56042-2014 QR has insufficient fields")
@@ -150,7 +162,9 @@ def _parse_gost_qr(
     if raw_sum is None:
         raise QrAmountMismatchError("GOST QR payload does not contain Sum field")
     qr_amount_rub = _parse_kopecks_to_rub(raw_sum)
-    if qr_amount_rub != quantize_rub(expected_amount_rub):
+    if expected_amount_rub is not None and qr_amount_rub != quantize_rub(
+        expected_amount_rub
+    ):
         raise QrAmountMismatchError(
             f"QR amount {qr_amount_rub} does not match expected {quantize_rub(expected_amount_rub)}"
         )
@@ -169,13 +183,17 @@ def _parse_gost_qr(
         qr_hash=qr_hash,
         amount_rub=qr_amount_rub,
         qr_expires_at=qr_expires_at,
+        merchant_name=fields_lower.get("name"),
+        account_number=fields_lower.get("personalacc"),
+        bank_name=fields_lower.get("bankname"),
+        payment_purpose=fields_lower.get("purpose"),
     )
 
 
 def parse_and_validate_qr(
     qr_payload: str,
     *,
-    expected_amount_rub: Decimal,
+    expected_amount_rub: Decimal | None = None,
     min_remaining_ttl_seconds: int = 120,
     now: datetime | None = None,
 ) -> ParsedQr:
@@ -205,3 +223,36 @@ def parse_and_validate_qr(
     raise QrInvalidFormatError(
         "QR must start with https://qr.nspk.ru/ or follow GOST R 56042-2014 (ST00012)"
     )
+
+
+def generate_qr_png_bytes(payload: str, box_size: int = 10, border: int = 2) -> bytes:
+    """Generate high-contrast PNG image bytes for QR payload using qrcode."""
+    import io
+
+    import qrcode
+
+    qr = qrcode.QRCode(
+        version=1,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=box_size,
+        border=border,
+    )
+    qr.add_data(payload)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buffer = io.BytesIO()
+    img.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def decode_qr_image_bytes(image_bytes: bytes) -> str | None:
+    """Decode and extract QR payload text from image bytes using OpenCV detector."""
+    import cv2
+    import numpy as np
+
+    arr = np.frombuffer(image_bytes, dtype=np.uint8)
+    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if img is None:
+        return None
+    val, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
+    return str(val) if val else None

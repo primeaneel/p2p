@@ -5,17 +5,18 @@ from __future__ import annotations
 import hmac
 from dataclasses import dataclass
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends, Header, Request
 from p2p_domain.exceptions import UnauthorizedError
-from p2p_domain.security import verify_hmac_signature
+from p2p_domain.security import decode_jwt_token, verify_hmac_signature
 from p2p_observability.logging import bind_log_context
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from p2p_api.core.config import Settings, get_settings
-from p2p_api.db.models import Merchant, Trader
+from p2p_api.db.models import Merchant, Trader, User
 from p2p_api.db.redis import get_redis_client
 from p2p_api.db.session import get_db_session
 
@@ -70,13 +71,66 @@ async def authenticate_merchant(
     return AuthenticatedRequest(merchant=merchant, raw_body=raw_body)
 
 
+async def authenticate_current_user(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+) -> User:
+    """Authenticate request using Bearer JWT access token and return active User."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise UnauthorizedError("Missing or invalid Authorization Bearer header")
+
+    token = authorization.removeprefix("Bearer ").strip()
+    try:
+        claims = decode_jwt_token(token, settings.jwt_secret_key)
+    except Exception as exc:
+        raise UnauthorizedError("Invalid or expired JWT token") from exc
+
+    sub = claims.get("sub")
+    if not sub:
+        raise UnauthorizedError("Token subject is missing")
+
+    try:
+        user_uuid = UUID(str(sub))
+    except ValueError as exc:
+        raise UnauthorizedError("Invalid user ID in token") from exc
+
+    stmt = select(User).where(User.id == user_uuid, User.is_banned.is_(False))
+    user = (await session.execute(stmt)).scalar_one_or_none()
+    if user is None:
+        raise UnauthorizedError("User not found or banned")
+
+    bind_log_context(user_id=str(user.id), role=user.role)
+    return user
+
+
 async def authenticate_trader(
     session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
     x_trader_key: Annotated[str | None, Header(alias="X-Trader-Key")] = None,
 ) -> Trader:
-    """Authenticate an active, non-banned trader via X-Trader-Key."""
+    """Authenticate an active, non-banned trader via Bearer JWT or X-Trader-Key."""
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.removeprefix("Bearer ").strip()
+        try:
+            claims = decode_jwt_token(token, settings.jwt_secret_key)
+            sub = claims.get("sub")
+            if sub:
+                trader_uuid = UUID(str(sub))
+                stmt = select(Trader).where(
+                    Trader.id == trader_uuid,
+                    Trader.is_banned.is_(False),
+                )
+                trader = (await session.execute(stmt)).scalar_one_or_none()
+                if trader is not None:
+                    bind_log_context(trader_id=str(trader.id))
+                    return trader
+        except Exception:
+            pass
+
     if not x_trader_key:
-        raise UnauthorizedError("Missing X-Trader-Key header")
+        raise UnauthorizedError("Missing X-Trader-Key or Authorization Bearer header")
 
     stmt = select(Trader).where(
         Trader.api_key == x_trader_key,
@@ -84,7 +138,7 @@ async def authenticate_trader(
     )
     trader = (await session.execute(stmt)).scalar_one_or_none()
     if trader is None:
-        raise UnauthorizedError("Invalid or banned trader API key")
+        raise UnauthorizedError("Invalid or banned trader credentials")
 
     bind_log_context(trader_id=str(trader.id))
     return trader
@@ -106,5 +160,6 @@ SettingsDep = Annotated[Settings, Depends(get_request_settings)]
 DbSessionDep = Annotated[AsyncSession, Depends(get_db_session)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
 AuthMerchantDep = Annotated[AuthenticatedRequest, Depends(authenticate_merchant)]
+AuthUserDep = Annotated[User, Depends(authenticate_current_user)]
 AuthTraderDep = Annotated[Trader, Depends(authenticate_trader)]
 AuthAdminDep = Annotated[str, Depends(authenticate_admin)]

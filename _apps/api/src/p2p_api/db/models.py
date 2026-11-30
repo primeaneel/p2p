@@ -15,9 +15,11 @@ from p2p_domain.enums import (
     OrderStatus,
     OwnerType,
     ReceiptVerificationStatus,
+    UserRole,
     WithdrawalStatus,
 )
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -60,9 +62,47 @@ __all__ = [
     "Trader",
     "TraderBankAccount",
     "TraderCancellation",
+    "User",
+    "UserRole",
     "Withdrawal",
     "WithdrawalStatus",
 ]
+
+
+class User(TimestampMixin, Base):
+    """Platform user account supporting roles 'user', 'trader', and 'admin' ([MVP] §1.1)."""
+
+    __tablename__ = "users"
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    telegram_id: Mapped[int | None] = mapped_column(
+        BigInteger, unique=True, nullable=True
+    )
+    telegram_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    role: Mapped[str] = mapped_column(
+        String(32), default=UserRole.USER.value, nullable=False
+    )
+    totp_secret: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    is_2fa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_banned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    deposit_trc20_address: Mapped[str | None] = mapped_column(
+        String(64), unique=True, nullable=True
+    )
+    whitelist_address: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    whitelist_unlock_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    @property
+    def withdrawal_whitelist_address(self) -> str | None:
+        return self.whitelist_address
+
+    @withdrawal_whitelist_address.setter
+    def withdrawal_whitelist_address(self, value: str | None) -> None:
+        self.whitelist_address = value
 
 
 class Merchant(TimestampMixin, Base):
@@ -246,10 +286,13 @@ class Order(TimestampMixin, Base):
     id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), primary_key=True, default=uuid4
     )
-    merchant_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("merchants.id"), nullable=False
+    user_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
-    merchant_order_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    merchant_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("merchants.id"), nullable=True
+    )
+    merchant_order_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     trader_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("traders.id"), nullable=True
     )
@@ -268,7 +311,7 @@ class Order(TimestampMixin, Base):
     qr_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    webhook_url: Mapped[str] = mapped_column(String(1024), nullable=False)
+    webhook_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     accepted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

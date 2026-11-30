@@ -6,21 +6,33 @@ from enum import StrEnum
 
 
 class AccountType(StrEnum):
+    USER_AVAILABLE = "user_available"
+    USER_FROZEN = "user_frozen"
     TRADER_AVAILABLE = "trader_available"
     TRADER_FROZEN = "trader_frozen"
     TRADER_INSURANCE = "trader_insurance"
-    MERCHANT_AVAILABLE = "merchant_available"
-    MERCHANT_FROZEN = "merchant_frozen"
+    PLATFORM_ESCROW = "platform_escrow"
+    PLATFORM_REVENUE = "platform_revenue"
     PLATFORM_FEE = "platform_fee"
     EXTERNAL_SETTLEMENT = "external_settlement"
+    ADJUSTMENT = "adjustment"
+    MERCHANT_AVAILABLE = "merchant_available"
+    MERCHANT_FROZEN = "merchant_frozen"
 
 
 class OwnerType(StrEnum):
+    USER = "user"
     TRADER = "trader"
     MERCHANT = "merchant"
     PLATFORM = "platform"
     EXTERNAL = "external"
     SYSTEM = "system"
+
+
+class UserRole(StrEnum):
+    USER = "user"
+    TRADER = "trader"
+    ADMIN = "admin"
 
 
 class LedgerDirection(StrEnum):

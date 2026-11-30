@@ -297,6 +297,7 @@ def snapshot_platform_metrics_task() -> dict[str, Any]:
     """Celery Beat task caching platform metrics and turnover in Redis."""
 
     async def _run() -> dict[str, Any]:
+        """Snapshot platform metrics asynchronously inside database session."""
         async with get_session_factory()() as session:
             return await snapshot_platform_metrics(session)
 

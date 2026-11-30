@@ -4,8 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "p2p-observability"
-version = "0.1.0"
-description = "Structured JSON logging, secret scrubbing, and OpenTelemetry setup"
+version = "0.0.0"
 requires-python = ">=3.15"
 dependencies = [
   "opentelemetry-api>=1.30.0",

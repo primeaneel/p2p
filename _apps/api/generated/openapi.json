@@ -19,7 +19,9 @@
   "paths": {
     "/health/live": {
       "get": {
-        "tags": ["health"],
+        "tags": [
+          "health"
+        ],
         "summary": "Liveness",
         "description": "Lightweight liveness probe.",
         "operationId": "liveness_health_live_get",
@@ -39,7 +41,9 @@
     },
     "/health/ready": {
       "get": {
-        "tags": ["health"],
+        "tags": [
+          "health"
+        ],
         "summary": "Readiness",
         "description": "Verify PostgreSQL and Redis connectivity.",
         "operationId": "readiness_health_ready_get",
@@ -57,9 +61,1401 @@
         }
       }
     },
+    "/v1/auth/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Register User",
+        "description": "Register a new user via Telegram WebApp initData or direct credentials.",
+        "operationId": "register_user_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Login User",
+        "description": "Authenticate an existing user via Telegram WebApp initData or telegram_id.",
+        "operationId": "login_user_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/2fa/verify": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Verify User 2Fa",
+        "description": "Verify 2FA TOTP code for the currently authenticated user.",
+        "operationId": "verify_user_2fa_v1_auth_2fa_verify_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Verify2FARequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verify2FAResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/token/trader": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Trader Login",
+        "description": "Authenticate a trader by API key + password and return JWT access/refresh tokens.",
+        "operationId": "trader_login_v1_auth_token_trader_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Refresh Token",
+        "description": "Exchange a valid refresh token for a new access + refresh token pair.",
+        "operationId": "refresh_token_v1_auth_refresh_post",
+        "parameters": [
+          {
+            "name": "X-Refresh-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Refresh-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/user/orders/parse-qr": {
+      "post": {
+        "tags": [
+          "user"
+        ],
+        "summary": "Parse Qr",
+        "description": "Parse QR payload string (NSPK SBP URL or GOST ST00012) and extract payment parameters.",
+        "operationId": "parse_qr_v1_user_orders_parse_qr_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParseQrRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParseQrResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/user/orders/estimate": {
+      "post": {
+        "tags": [
+          "user"
+        ],
+        "summary": "Estimate Order",
+        "description": "Calculate locked rate, order USDT, service fee, and total USDT required from user.",
+        "operationId": "estimate_order_v1_user_orders_estimate_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstimateOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateOrderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/user/orders/create": {
+      "post": {
+        "tags": [
+          "user"
+        ],
+        "summary": "Create Order Endpoint",
+        "description": "Create a new QR payment order with double-entry hold on user's available balance.",
+        "operationId": "create_order_endpoint_v1_user_orders_create_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOrderDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/user/orders/{order_id}": {
+      "get": {
+        "tags": [
+          "user"
+        ],
+        "summary": "Get Order Endpoint",
+        "description": "Return status, countdown timer, and presigned receipt URL for a user's order.",
+        "operationId": "get_order_endpoint_v1_user_orders__order_id__get",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOrderDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/user/orders/{order_id}/cancel": {
+      "post": {
+        "tags": [
+          "user"
+        ],
+        "summary": "Cancel Order Endpoint",
+        "description": "Cancel order before trader assignment and unfreeze held USDT funds.",
+        "operationId": "cancel_order_endpoint_v1_user_orders__order_id__cancel_post",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOrderCancelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/user/orders/{order_id}/dispute": {
+      "post": {
+        "tags": [
+          "user"
+        ],
+        "summary": "Dispute Order Endpoint",
+        "description": "Open an arbitration dispute on an order in progress or paid.",
+        "operationId": "dispute_order_endpoint_v1_user_orders__order_id__dispute_post",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserOpenDisputeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOpenDisputeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/user/orders": {
+      "get": {
+        "tags": [
+          "user"
+        ],
+        "summary": "List Orders Endpoint",
+        "description": "List orders belonging to the authenticated user.",
+        "operationId": "list_orders_endpoint_v1_user_orders_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/OrderStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserOrderDetailResponse"
+                  },
+                  "title": "Response List Orders Endpoint V1 User Orders Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/user/orders/{order_id}/dispute/messages": {
+      "post": {
+        "tags": [
+          "user"
+        ],
+        "summary": "Post User Dispute Message",
+        "description": "Send a message/comment in an active order dispute thread.",
+        "operationId": "post_user_dispute_message_v1_user_orders__order_id__dispute_messages_post",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeMessageCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeMessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "user"
+        ],
+        "summary": "Get User Dispute Messages",
+        "description": "Retrieve messages in an active order dispute thread.",
+        "operationId": "get_user_dispute_messages_v1_user_orders__order_id__dispute_messages_get",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DisputeMessageResponse"
+                  },
+                  "title": "Response Get User Dispute Messages V1 User Orders  Order Id  Dispute Messages Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/wallet/balances": {
+      "get": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "Get Wallet Balances",
+        "description": "Return available and frozen USDT balances, deposit address, and 2FA/whitelist status.",
+        "operationId": "get_wallet_balances_v1_wallet_balances_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletBalanceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/wallet/balance": {
+      "get": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "Get Wallet Balances",
+        "description": "Return available and frozen USDT balances, deposit address, and 2FA/whitelist status.",
+        "operationId": "get_wallet_balances_v1_wallet_balance_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletBalanceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/wallet/deposit/address": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "Get Or Create Deposit Address",
+        "description": "Generate or retrieve dedicated TRC-20 USDT deposit address for the authenticated user.",
+        "operationId": "get_or_create_deposit_address_v1_wallet_deposit_address_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositAddressResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/wallet/deposit/simulate": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "Simulate Wallet Deposit",
+        "description": "Simulate on-chain TRC-20 deposit for dev/testing with Double-Entry Ledger.",
+        "operationId": "simulate_wallet_deposit_v1_wallet_deposit_simulate_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletDepositSimulateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletBalanceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/wallet/2fa/setup": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "Setup Wallet 2Fa",
+        "description": "Generate TOTP secret and standard otpauth provisioning URI for wallet 2FA.",
+        "operationId": "setup_wallet_2fa_v1_wallet_2fa_setup_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setup2FAResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/wallet/2fa/enable": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "Enable Wallet 2Fa",
+        "description": "Confirm TOTP code and activate 2FA protection for withdrawals and whitelist operations.",
+        "operationId": "enable_wallet_2fa_v1_wallet_2fa_enable_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Enable2FARequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enable2FAResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/wallet/whitelist": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "Update Wallet Whitelist",
+        "description": "Set or update withdrawal whitelist TRC-20 address with mandatory 2FA and 24h lock delay.",
+        "operationId": "update_wallet_whitelist_v1_wallet_whitelist_post",
+        "parameters": [
+          {
+            "name": "X-2FA-Code",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-2Fa-Code"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletWhitelistRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletWhitelistResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/wallet/withdraw": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "Create Wallet Withdrawal",
+        "description": "Request a USDT withdrawal with 2FA, whitelist validation, and double-entry balance hold.",
+        "operationId": "create_wallet_withdrawal_v1_wallet_withdraw_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-2FA-Code",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-2Fa-Code"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletWithdrawRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletWithdrawResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/wallet/withdrawals": {
+      "get": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "Get Wallet Withdrawals",
+        "description": "List recent USDT withdrawal requests for the authenticated user.",
+        "operationId": "get_wallet_withdrawals_v1_wallet_withdrawals_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WithdrawalResponse"
+                  },
+                  "title": "Response Get Wallet Withdrawals V1 Wallet Withdrawals Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orders/create": {
       "post": {
-        "tags": ["merchant-orders"],
+        "tags": [
+          "merchant-orders"
+        ],
         "summary": "Create Merchant Order",
         "description": "Create a QR payment order or return existing order on idempotent replay.",
         "operationId": "create_merchant_order_v1_orders_create_post",
@@ -123,7 +1519,9 @@
     },
     "/v1/orders/{order_id}": {
       "get": {
-        "tags": ["merchant-orders"],
+        "tags": [
+          "merchant-orders"
+        ],
         "summary": "Get Order Status",
         "description": "Return current status and financial details for a merchant order.",
         "operationId": "get_order_status_v1_orders__order_id__get",
@@ -197,7 +1595,9 @@
     },
     "/v1/orders/{order_id}/dispute": {
       "post": {
-        "tags": ["merchant-orders"],
+        "tags": [
+          "merchant-orders"
+        ],
         "summary": "Create Order Dispute",
         "description": "Open an appeal/dispute for a paid or trader-assigned expired order.",
         "operationId": "create_order_dispute_v1_orders__order_id__dispute_post",
@@ -271,7 +1671,9 @@
     },
     "/v1/orders/{order_id}/dispute/messages": {
       "post": {
-        "tags": ["merchant-orders"],
+        "tags": [
+          "merchant-orders"
+        ],
         "summary": "Post Merchant Dispute Message",
         "description": "Append a merchant comment to an active dispute thread.",
         "operationId": "post_merchant_dispute_message_v1_orders__order_id__dispute_messages_post",
@@ -343,7 +1745,9 @@
         }
       },
       "get": {
-        "tags": ["merchant-orders"],
+        "tags": [
+          "merchant-orders"
+        ],
         "summary": "Get Merchant Dispute Messages",
         "description": "Fetch all messages from an order dispute thread for the merchant.",
         "operationId": "get_merchant_dispute_messages_v1_orders__order_id__dispute_messages_get",
@@ -419,661 +1823,31 @@
         }
       }
     },
-    "/v1/merchant/profile": {
-      "get": {
-        "tags": ["merchant-portal"],
-        "summary": "Read Merchant Profile",
-        "description": "Return merchant profile, settings, 2FA status, and segmented USDT balances.",
-        "operationId": "read_merchant_profile_v1_merchant_profile_get",
-        "parameters": [
-          {
-            "name": "X-Api-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
-          },
-          {
-            "name": "X-Signature",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Signature"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MerchantProfileResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/merchant/balances": {
-      "get": {
-        "tags": ["merchant-portal"],
-        "summary": "Read Merchant Balances",
-        "description": "Return merchant available and frozen USDT balances.",
-        "operationId": "read_merchant_balances_v1_merchant_balances_get",
-        "parameters": [
-          {
-            "name": "X-Api-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
-          },
-          {
-            "name": "X-Signature",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Signature"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MerchantBalancesResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/merchant/analytics": {
-      "get": {
-        "tags": ["merchant-portal"],
-        "summary": "Read Merchant Analytics",
-        "description": "Return daily and monthly conversion and turnover counters ([MVP]).",
-        "operationId": "read_merchant_analytics_v1_merchant_analytics_get",
-        "parameters": [
-          {
-            "name": "X-Api-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
-          },
-          {
-            "name": "X-Signature",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Signature"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MerchantAnalyticsResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/merchant/orders": {
-      "get": {
-        "tags": ["merchant-portal"],
-        "summary": "Search Merchant Orders",
-        "description": "Search merchant's order registry with presigned PDF receipt URLs for paid orders.",
-        "operationId": "search_merchant_orders_v1_merchant_orders_get",
-        "parameters": [
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/OrderStatus"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
-            }
-          },
-          {
-            "name": "q",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Q"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 50,
-              "title": "Limit"
-            }
-          },
-          {
-            "name": "X-Api-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
-          },
-          {
-            "name": "X-Signature",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Signature"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/OrderStatusResponse"
-                  },
-                  "title": "Response Search Merchant Orders V1 Merchant Orders Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/merchant/orders/{order_id}": {
-      "get": {
-        "tags": ["merchant-portal"],
-        "summary": "Read Merchant Order By Id",
-        "description": "Return status and financial details for a merchant order from the portal.",
-        "operationId": "read_merchant_order_by_id_v1_merchant_orders__order_id__get",
-        "parameters": [
-          {
-            "name": "order_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Order Id"
-            }
-          },
-          {
-            "name": "X-Api-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
-          },
-          {
-            "name": "X-Signature",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Signature"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OrderStatusResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/merchant/security/2fa/setup": {
-      "post": {
-        "tags": ["merchant-portal"],
-        "summary": "Setup Merchant 2Fa",
-        "description": "Generate and bind a 2FA TOTP secret for the merchant.",
-        "operationId": "setup_merchant_2fa_v1_merchant_security_2fa_setup_post",
-        "parameters": [
-          {
-            "name": "X-Api-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
-          },
-          {
-            "name": "X-Signature",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Signature"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SetupTotpResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/merchant/security/whitelist": {
-      "post": {
-        "tags": ["merchant-portal"],
-        "summary": "Update Merchant Whitelist",
-        "description": "Update merchant withdrawal whitelist address with 2FA and 24h security lock.",
-        "operationId": "update_merchant_whitelist_v1_merchant_security_whitelist_post",
-        "parameters": [
-          {
-            "name": "X-Api-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
-          },
-          {
-            "name": "X-Signature",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Signature"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WhitelistAddressResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/merchant/withdrawals": {
-      "post": {
-        "tags": ["merchant-portal"],
-        "summary": "Create Merchant Withdrawal",
-        "description": "Request a USDT withdrawal for the merchant.",
-        "operationId": "create_merchant_withdrawal_v1_merchant_withdrawals_post",
-        "parameters": [
-          {
-            "name": "X-Api-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
-          },
-          {
-            "name": "X-Signature",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Signature"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WithdrawalResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": ["merchant-portal"],
-        "summary": "Get Merchant Withdrawals",
-        "description": "List merchant's recent withdrawals.",
-        "operationId": "get_merchant_withdrawals_v1_merchant_withdrawals_get",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 50,
-              "title": "Limit"
-            }
-          },
-          {
-            "name": "X-Api-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
-          },
-          {
-            "name": "X-Signature",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Signature"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/WithdrawalResponse"
-                  },
-                  "title": "Response Get Merchant Withdrawals V1 Merchant Withdrawals Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/trader/me": {
       "get": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Get Trader Profile",
         "description": "Return authenticated trader profile and segmented USDT balances.",
         "operationId": "get_trader_profile_v1_trader_me_get",
         "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
           {
             "name": "X-Trader-Key",
             "in": "header",
@@ -1117,11 +1891,29 @@
     },
     "/v1/trader/shift": {
       "post": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Toggle Trader Shift",
         "description": "Toggle online/offline shift status and update optional RUB amount filters.",
         "operationId": "toggle_trader_shift_v1_trader_shift_post",
         "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
           {
             "name": "X-Trader-Key",
             "in": "header",
@@ -1175,11 +1967,29 @@
     },
     "/v1/trader/telegram": {
       "post": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Link Trader Telegram",
         "description": "Link or unlink Telegram chat ID for order push notifications ([MVP] \u00a74.2).",
         "operationId": "link_trader_telegram_v1_trader_telegram_post",
         "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
           {
             "name": "X-Trader-Key",
             "in": "header",
@@ -1233,11 +2043,29 @@
     },
     "/v1/trader/banks": {
       "get": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Get Trader Banks",
         "description": "List trader's bank/card profiles.",
         "operationId": "get_trader_banks_v1_trader_banks_get",
         "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
           {
             "name": "X-Trader-Key",
             "in": "header",
@@ -1283,11 +2111,29 @@
         }
       },
       "post": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Save Trader Bank",
         "description": "Create/activate the trader's Starter tier bank profile with daily RUB limit.",
         "operationId": "save_trader_bank_v1_trader_banks_post",
         "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
           {
             "name": "X-Trader-Key",
             "in": "header",
@@ -1341,7 +2187,9 @@
     },
     "/v1/trader/orders/pool": {
       "get": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Get Order Pool",
         "description": "List open FCFS orders in the common pool matching trader and Starter filters.",
         "operationId": "get_order_pool_v1_trader_orders_pool_get",
@@ -1391,6 +2239,22 @@
             }
           },
           {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
             "name": "X-Trader-Key",
             "in": "header",
             "required": false,
@@ -1437,7 +2301,9 @@
     },
     "/v1/trader/orders": {
       "get": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Get My Orders",
         "description": "List orders assigned to the authenticated trader.",
         "operationId": "get_my_orders_v1_trader_orders_get",
@@ -1468,6 +2334,22 @@
               "minimum": 1,
               "default": 50,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -1517,7 +2399,9 @@
     },
     "/v1/trader/orders/{order_id}": {
       "get": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Get My Order By Id",
         "description": "Get details of a specific order assigned to the authenticated trader.",
         "operationId": "get_my_order_by_id_v1_trader_orders__order_id__get",
@@ -1530,6 +2414,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -1575,7 +2475,9 @@
     },
     "/v1/trader/orders/{order_id}/qr": {
       "get": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Get Trader Order Qr",
         "description": "Get QR payload and mobile banking deep link for 1-click payment ([MVP] \u00a74.2).",
         "operationId": "get_trader_order_qr_v1_trader_orders__order_id__qr_get",
@@ -1588,6 +2490,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -1633,7 +2551,9 @@
     },
     "/v1/trader/orders/{order_id}/dispute/messages": {
       "get": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Get Trader Dispute Messages",
         "description": "Fetch the chat message history of an order dispute for the trader.",
         "operationId": "get_trader_dispute_messages_v1_trader_orders__order_id__dispute_messages_get",
@@ -1646,6 +2566,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -1693,7 +2629,9 @@
         }
       },
       "post": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Post Trader Dispute Message",
         "description": "Attach a comment and optional screenshot/video evidence to a dispute.",
         "operationId": "post_trader_dispute_message_v1_trader_orders__order_id__dispute_messages_post",
@@ -1706,6 +2644,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -1761,7 +2715,9 @@
     },
     "/v1/trader/orders/{order_id}/accept": {
       "post": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Accept Pool Order",
         "description": "Accept an order from the pool, locking USDT escrow from Available to Frozen.",
         "operationId": "accept_pool_order_v1_trader_orders__order_id__accept_post",
@@ -1774,6 +2730,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -1819,7 +2791,9 @@
     },
     "/v1/trader/orders/{order_id}/awaiting-receipt": {
       "post": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Confirm I Paid",
         "description": "Press 'I paid (Awaiting receipt)' to block re-route during PDF generation.",
         "operationId": "confirm_i_paid_v1_trader_orders__order_id__awaiting_receipt_post",
@@ -1832,6 +2806,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -1877,7 +2867,9 @@
     },
     "/v1/trader/orders/{order_id}/receipt": {
       "post": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Upload Order Receipt",
         "description": "Upload PDF payment receipt for automatic verification and settlement.",
         "operationId": "upload_order_receipt_v1_trader_orders__order_id__receipt_post",
@@ -1890,6 +2882,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -1945,7 +2953,9 @@
     },
     "/v1/trader/orders/{order_id}/cancel": {
       "post": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Cancel Accepted Order",
         "description": "Cancel an accepted order (reroutes to pool if QR TTL > 120s, else expires).",
         "operationId": "cancel_accepted_order_v1_trader_orders__order_id__cancel_post",
@@ -1958,6 +2968,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Order Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -2003,11 +3029,29 @@
     },
     "/v1/trader/security/2fa/setup": {
       "post": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Setup Trader 2Fa",
         "description": "Generate and bind a 2FA TOTP secret for the trader.",
         "operationId": "setup_trader_2fa_v1_trader_security_2fa_setup_post",
         "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
           {
             "name": "X-Trader-Key",
             "in": "header",
@@ -2051,11 +3095,29 @@
     },
     "/v1/trader/security/whitelist": {
       "post": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Update Trader Whitelist",
         "description": "Update trader withdrawal whitelist address with 2FA and 24h security lock.",
         "operationId": "update_trader_whitelist_v1_trader_security_whitelist_post",
         "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
           {
             "name": "X-Trader-Key",
             "in": "header",
@@ -2109,11 +3171,29 @@
     },
     "/v1/trader/withdrawals": {
       "post": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Create Trader Withdrawal",
         "description": "Request a USDT withdrawal (enforces 50 USDT min, network fee, 2FA, whitelist, 24h cooldown).",
         "operationId": "create_trader_withdrawal_v1_trader_withdrawals_post",
         "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
           {
             "name": "X-Trader-Key",
             "in": "header",
@@ -2165,7 +3245,9 @@
         }
       },
       "get": {
-        "tags": ["trader"],
+        "tags": [
+          "trader"
+        ],
         "summary": "Get Trader Withdrawals",
         "description": "List trader's recent withdrawals.",
         "operationId": "get_trader_withdrawals_v1_trader_withdrawals_get",
@@ -2180,6 +3262,22 @@
               "minimum": 1,
               "default": 50,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           },
           {
@@ -2229,7 +3327,9 @@
     },
     "/v1/admin/maintenance": {
       "get": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Get Maintenance Status",
         "description": "Read current system:maintenance_mode flag from Redis.",
         "operationId": "get_maintenance_status_v1_admin_maintenance_get",
@@ -2275,7 +3375,9 @@
         }
       },
       "post": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Toggle Maintenance Status",
         "description": "Enable or disable global maintenance mode.",
         "operationId": "toggle_maintenance_status_v1_admin_maintenance_post",
@@ -2333,7 +3435,9 @@
     },
     "/v1/admin/merchants/{merchant_id}/fee-rate": {
       "patch": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Patch Merchant Fee Rate",
         "description": "Update an individual merchant's platform fee rate.",
         "operationId": "patch_merchant_fee_rate_v1_admin_merchants__merchant_id__fee_rate_patch",
@@ -2405,7 +3509,9 @@
     },
     "/v1/admin/traders/{trader_id}/deposit": {
       "post": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Credit Trader Deposit",
         "description": "Credit USDT deposit to trader's available or insurance account via ledger.",
         "operationId": "credit_trader_deposit_v1_admin_traders__trader_id__deposit_post",
@@ -2471,9 +3577,81 @@
         }
       }
     },
+    "/v1/admin/users/{user_id}/deposit": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Credit User Deposit",
+        "description": "Credit USDT deposit directly to user's available balance via double-entry ledger.",
+        "operationId": "credit_user_deposit_v1_admin_users__user_id__deposit_post",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserDepositRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDepositResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/disputes": {
       "get": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Get Disputes Queue",
         "description": "List disputes for the Dispute Resolution Center.",
         "operationId": "get_disputes_queue_v1_admin_disputes_get",
@@ -2547,7 +3725,9 @@
     },
     "/v1/admin/disputes/{order_id}": {
       "get": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Read Dispute Split Screen",
         "description": "Fetch full split-screen dispute view (order, QR, PDF metadata/URL, chat, timeline).",
         "operationId": "read_dispute_split_screen_v1_admin_disputes__order_id__get",
@@ -2605,7 +3785,9 @@
     },
     "/v1/admin/disputes/{order_id}/messages": {
       "post": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Post Admin Dispute Message",
         "description": "Post an arbiter comment and optional attachment to a dispute thread.",
         "operationId": "post_admin_dispute_message_v1_admin_disputes__order_id__messages_post",
@@ -2673,7 +3855,9 @@
     },
     "/v1/admin/disputes/{order_id}/resolve": {
       "post": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Resolve Order Dispute",
         "description": "Resolve an active dispute with Resolved_Paid, Resolved_Failed, or Resolved_Penalty.",
         "operationId": "resolve_order_dispute_v1_admin_disputes__order_id__resolve_post",
@@ -2741,7 +3925,9 @@
     },
     "/v1/admin/orders/{order_id}/webhooks/redeliver": {
       "post": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Admin Redeliver Order Webhook",
         "description": "Manually re-trigger merchant webhook delivery for an order ([MVP] \u00a77.1).",
         "operationId": "admin_redeliver_order_webhook_v1_admin_orders__order_id__webhooks_redeliver_post",
@@ -2801,7 +3987,9 @@
     },
     "/v1/admin/withdrawals/{withdrawal_id}/confirm": {
       "post": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Admin Confirm Withdrawal",
         "description": "Confirm a pending USDT withdrawal after on-chain broadcast.",
         "operationId": "admin_confirm_withdrawal_v1_admin_withdrawals__withdrawal_id__confirm_post",
@@ -2869,7 +4057,9 @@
     },
     "/v1/admin/withdrawals/{withdrawal_id}/fail": {
       "post": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Admin Fail Withdrawal",
         "description": "Fail or cancel a pending withdrawal and refund frozen USDT to available.",
         "operationId": "admin_fail_withdrawal_v1_admin_withdrawals__withdrawal_id__fail_post",
@@ -2937,7 +4127,9 @@
     },
     "/v1/admin/withdrawals": {
       "get": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Admin List Withdrawals",
         "description": "List recent withdrawals across all traders and merchants for admin management.",
         "operationId": "admin_list_withdrawals_v1_admin_withdrawals_get",
@@ -3033,7 +4225,9 @@
     },
     "/v1/admin/orders": {
       "get": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Admin List Orders",
         "description": "List orders across the platform for admin oversight and search.",
         "operationId": "admin_list_orders_v1_admin_orders_get",
@@ -3147,7 +4341,9 @@
     },
     "/v1/admin/orders/{order_id}": {
       "get": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Admin Get Order",
         "description": "Fetch order details with verified receipt presigned URL for admin oversight.",
         "operationId": "admin_get_order_v1_admin_orders__order_id__get",
@@ -3205,7 +4401,9 @@
     },
     "/v1/admin/reports/pnl": {
       "get": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Read Platform Pnl",
         "description": "Return MVP platform P&L report across settled orders and network withdrawal fees.",
         "operationId": "read_platform_pnl_v1_admin_reports_pnl_get",
@@ -3253,7 +4451,9 @@
     },
     "/v1/admin/audit-logs": {
       "get": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Read Audit Logs",
         "description": "Query append-only audit logs.",
         "operationId": "read_audit_logs_v1_admin_audit_logs_get",
@@ -3397,6 +4597,702 @@
           }
         }
       }
+    },
+    "/v1/admin/merchants": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin Create Merchant",
+        "description": "Register a new merchant with generated API credentials and platform fee rate.",
+        "operationId": "admin_create_merchant_v1_admin_merchants_post",
+        "parameters": [
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminMerchantCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMerchantResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin List Merchants",
+        "description": "List registered merchants with optional active filter and pagination.",
+        "operationId": "admin_list_merchants_v1_admin_merchants_get",
+        "parameters": [
+          {
+            "name": "is_active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Active"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminMerchantResponse"
+                  },
+                  "title": "Response Admin List Merchants V1 Admin Merchants Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/merchants/{merchant_id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin Get Merchant",
+        "description": "Fetch merchant details with Available and Frozen USDT balances.",
+        "operationId": "admin_get_merchant_v1_admin_merchants__merchant_id__get",
+        "parameters": [
+          {
+            "name": "merchant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Merchant Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMerchantDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin Update Merchant",
+        "description": "Update merchant fee rate and/or active toggle.",
+        "operationId": "admin_update_merchant_v1_admin_merchants__merchant_id__patch",
+        "parameters": [
+          {
+            "name": "merchant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Merchant Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminMerchantUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMerchantResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/merchants/{merchant_id}/deposit": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin Deposit Merchant",
+        "description": "Credit USDT directly to merchant Available balance via double-entry ledger.",
+        "operationId": "admin_deposit_merchant_v1_admin_merchants__merchant_id__deposit_post",
+        "parameters": [
+          {
+            "name": "merchant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Merchant Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminMerchantDepositRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMerchantDepositResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/traders": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin Create Trader",
+        "description": "Register a new trader with generated API key token and spread rate.",
+        "operationId": "admin_create_trader_v1_admin_traders_post",
+        "parameters": [
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTraderCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTraderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin List Traders",
+        "description": "List traders with online and ban status filters.",
+        "operationId": "admin_list_traders_v1_admin_traders_get",
+        "parameters": [
+          {
+            "name": "is_online",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Online"
+            }
+          },
+          {
+            "name": "is_banned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Banned"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminTraderResponse"
+                  },
+                  "title": "Response Admin List Traders V1 Admin Traders Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/traders/{trader_id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin Get Trader",
+        "description": "Fetch trader details with segmented USDT balances and active bank profile.",
+        "operationId": "admin_get_trader_v1_admin_traders__trader_id__get",
+        "parameters": [
+          {
+            "name": "trader_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trader Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTraderDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/traders/{trader_id}/ban": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin Ban Trader",
+        "description": "Ban trader and mark them offline.",
+        "operationId": "admin_ban_trader_v1_admin_traders__trader_id__ban_post",
+        "parameters": [
+          {
+            "name": "trader_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trader Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTraderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/traders/{trader_id}/unban": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin Unban Trader",
+        "description": "Unban trader.",
+        "operationId": "admin_unban_trader_v1_admin_traders__trader_id__unban_post",
+        "parameters": [
+          {
+            "name": "trader_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trader Id"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTraderResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3404,15 +5300,272 @@
       "AccountType": {
         "type": "string",
         "enum": [
+          "user_available",
+          "user_frozen",
           "trader_available",
           "trader_frozen",
           "trader_insurance",
-          "merchant_available",
-          "merchant_frozen",
+          "platform_escrow",
+          "platform_revenue",
           "platform_fee",
-          "external_settlement"
+          "external_settlement",
+          "adjustment",
+          "merchant_available",
+          "merchant_frozen"
         ],
         "title": "AccountType"
+      },
+      "AdminMerchantCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Name"
+          },
+          "fee_rate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 0.5,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Fee Rate",
+            "default": "0.020000"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "AdminMerchantCreateRequest"
+      },
+      "AdminMerchantDepositRequest": {
+        "properties": {
+          "amount_usdt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount Usdt"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 4,
+            "title": "Idempotency Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount_usdt",
+          "idempotency_key"
+        ],
+        "title": "AdminMerchantDepositRequest"
+      },
+      "AdminMerchantDepositResponse": {
+        "properties": {
+          "merchant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Merchant Id"
+          },
+          "amount_usdt": {
+            "type": "string",
+            "title": "Amount Usdt"
+          },
+          "new_balance_usdt": {
+            "type": "string",
+            "title": "New Balance Usdt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_id",
+          "amount_usdt",
+          "new_balance_usdt"
+        ],
+        "title": "AdminMerchantDepositResponse"
+      },
+      "AdminMerchantDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          },
+          "fee_rate": {
+            "type": "string",
+            "title": "Fee Rate"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "totp_enabled": {
+            "type": "boolean",
+            "title": "Totp Enabled"
+          },
+          "available_usdt": {
+            "type": "string",
+            "title": "Available Usdt"
+          },
+          "frozen_usdt": {
+            "type": "string",
+            "title": "Frozen Usdt"
+          },
+          "whitelist_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whitelist Address"
+          },
+          "whitelist_unlock_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whitelist Unlock At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "api_key",
+          "fee_rate",
+          "is_active",
+          "totp_enabled",
+          "available_usdt",
+          "frozen_usdt",
+          "created_at"
+        ],
+        "title": "AdminMerchantDetailResponse"
+      },
+      "AdminMerchantResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          },
+          "fee_rate": {
+            "type": "string",
+            "title": "Fee Rate"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "totp_enabled": {
+            "type": "boolean",
+            "title": "Totp Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "api_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "api_key",
+          "fee_rate",
+          "is_active",
+          "totp_enabled",
+          "created_at"
+        ],
+        "title": "AdminMerchantResponse"
+      },
+      "AdminMerchantUpdateRequest": {
+        "properties": {
+          "fee_rate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 0.5,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Rate"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "title": "AdminMerchantUpdateRequest"
       },
       "AdminOrderDetailResponse": {
         "properties": {
@@ -3421,13 +5574,39 @@
             "format": "uuid",
             "title": "Order Id"
           },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
           "merchant_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Merchant Id"
           },
           "merchant_order_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Merchant Order Id"
           },
           "trader_id": {
@@ -3471,7 +5650,14 @@
             "title": "Qr Payload"
           },
           "webhook_url": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Webhook Url"
           },
           "accepted_at": {
@@ -3516,9 +5702,6 @@
         "type": "object",
         "required": [
           "order_id",
-          "merchant_id",
-          "merchant_order_id",
-          "trader_id",
           "status",
           "amount_rub",
           "amount_usdt",
@@ -3526,7 +5709,6 @@
           "platform_fee_usdt",
           "trader_spread_usdt",
           "qr_payload",
-          "webhook_url",
           "accepted_at",
           "expires_at",
           "receipt_url",
@@ -3534,6 +5716,240 @@
           "updated_at"
         ],
         "title": "AdminOrderDetailResponse"
+      },
+      "AdminTraderCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Name"
+          },
+          "spread_rate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 0.5,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Spread Rate",
+            "default": "0.015000"
+          },
+          "telegram_chat_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Chat Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "AdminTraderCreateRequest"
+      },
+      "AdminTraderDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          },
+          "spread_rate": {
+            "type": "string",
+            "title": "Spread Rate"
+          },
+          "is_online": {
+            "type": "boolean",
+            "title": "Is Online"
+          },
+          "is_banned": {
+            "type": "boolean",
+            "title": "Is Banned"
+          },
+          "consecutive_skips": {
+            "type": "integer",
+            "title": "Consecutive Skips"
+          },
+          "telegram_chat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Chat Id"
+          },
+          "available_usdt": {
+            "type": "string",
+            "title": "Available Usdt"
+          },
+          "frozen_usdt": {
+            "type": "string",
+            "title": "Frozen Usdt"
+          },
+          "insurance_usdt": {
+            "type": "string",
+            "title": "Insurance Usdt"
+          },
+          "bank_account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TraderBankProfileResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "api_key",
+          "spread_rate",
+          "is_online",
+          "is_banned",
+          "consecutive_skips",
+          "available_usdt",
+          "frozen_usdt",
+          "insurance_usdt",
+          "created_at"
+        ],
+        "title": "AdminTraderDetailResponse"
+      },
+      "AdminTraderResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          },
+          "spread_rate": {
+            "type": "string",
+            "title": "Spread Rate"
+          },
+          "is_online": {
+            "type": "boolean",
+            "title": "Is Online"
+          },
+          "is_banned": {
+            "type": "boolean",
+            "title": "Is Banned"
+          },
+          "telegram_chat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Chat Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "api_key",
+          "spread_rate",
+          "is_online",
+          "is_banned",
+          "created_at"
+        ],
+        "title": "AdminTraderResponse"
+      },
+      "AdminUserDepositRequest": {
+        "properties": {
+          "amount_usdt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount Usdt"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 4,
+            "title": "Idempotency Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount_usdt",
+          "idempotency_key"
+        ],
+        "title": "AdminUserDepositRequest"
+      },
+      "AdminUserDepositResponse": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "amount_usdt": {
+            "type": "string",
+            "title": "Amount Usdt"
+          },
+          "new_balance_usdt": {
+            "type": "string",
+            "title": "New Balance Usdt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "amount_usdt",
+          "new_balance_usdt"
+        ],
+        "title": "AdminUserDepositResponse"
       },
       "AuditLogResponse": {
         "properties": {
@@ -3634,6 +6050,100 @@
         ],
         "title": "AuditLogResponse"
       },
+      "AuthLoginRequest": {
+        "properties": {
+          "init_data": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Init Data"
+          },
+          "telegram_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Id"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "title": "AuthLoginRequest"
+      },
+      "AuthRegisterRequest": {
+        "properties": {
+          "init_data": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Init Data"
+          },
+          "telegram_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Id"
+          },
+          "telegram_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Username"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "default": "user"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "title": "AuthRegisterRequest"
+      },
       "Body_post_admin_dispute_message_v1_admin_disputes__order_id__messages_post": {
         "properties": {
           "message": {
@@ -3656,7 +6166,9 @@
           }
         },
         "type": "object",
-        "required": ["message"],
+        "required": [
+          "message"
+        ],
         "title": "Body_post_admin_dispute_message_v1_admin_disputes__order_id__messages_post"
       },
       "Body_post_trader_dispute_message_v1_trader_orders__order_id__dispute_messages_post": {
@@ -3681,7 +6193,9 @@
           }
         },
         "type": "object",
-        "required": ["message"],
+        "required": [
+          "message"
+        ],
         "title": "Body_post_trader_dispute_message_v1_trader_orders__order_id__dispute_messages_post"
       },
       "Body_upload_order_receipt_v1_trader_orders__order_id__receipt_post": {
@@ -3693,7 +6207,9 @@
           }
         },
         "type": "object",
-        "required": ["file"],
+        "required": [
+          "file"
+        ],
         "title": "Body_upload_order_receipt_v1_trader_orders__order_id__receipt_post"
       },
       "CreateOrderResponse": {
@@ -3741,6 +6257,56 @@
         ],
         "title": "CreateOrderResponse"
       },
+      "CreateUserOrderRequest": {
+        "properties": {
+          "qr_payload": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 5,
+            "title": "Qr Payload"
+          },
+          "amount_rub": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount Rub"
+          }
+        },
+        "type": "object",
+        "required": [
+          "qr_payload",
+          "amount_rub"
+        ],
+        "title": "CreateUserOrderRequest"
+      },
+      "DepositAddressResponse": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "USDT"
+          },
+          "network": {
+            "type": "string",
+            "title": "Network",
+            "default": "TRC20"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "title": "DepositAddressResponse"
+      },
       "DisputeDetailResponse": {
         "properties": {
           "dispute": {
@@ -3771,9 +6337,28 @@
             "type": "string",
             "title": "Qr Payload"
           },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
           "merchant_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Merchant Id"
           },
           "trader_id": {
@@ -3826,13 +6411,27 @@
           "amount_usdt",
           "rate_locked",
           "qr_payload",
-          "merchant_id",
           "trader_id",
           "receipts",
           "messages",
           "audit_logs"
         ],
         "title": "DisputeDetailResponse"
+      },
+      "DisputeMessageCreateRequest": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "DisputeMessageCreateRequest"
       },
       "DisputeMessageResponse": {
         "properties": {
@@ -3927,7 +6526,9 @@
           }
         },
         "type": "object",
-        "required": ["verdict"],
+        "required": [
+          "verdict"
+        ],
         "title": "DisputeResolveRequest"
       },
       "DisputeSummaryResponse": {
@@ -3993,8 +6594,103 @@
       },
       "DisputeVerdict": {
         "type": "string",
-        "enum": ["Resolved_Paid", "Resolved_Failed", "Resolved_Penalty"],
+        "enum": [
+          "Resolved_Paid",
+          "Resolved_Failed",
+          "Resolved_Penalty"
+        ],
         "title": "DisputeVerdict"
+      },
+      "Enable2FARequest": {
+        "properties": {
+          "totp_code": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 6,
+            "title": "Totp Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "totp_code"
+        ],
+        "title": "Enable2FARequest"
+      },
+      "Enable2FAResponse": {
+        "properties": {
+          "is_2fa_enabled": {
+            "type": "boolean",
+            "title": "Is 2Fa Enabled"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "is_2fa_enabled",
+          "message"
+        ],
+        "title": "Enable2FAResponse"
+      },
+      "EstimateOrderRequest": {
+        "properties": {
+          "amount_rub": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount Rub"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount_rub"
+        ],
+        "title": "EstimateOrderRequest"
+      },
+      "EstimateOrderResponse": {
+        "properties": {
+          "amount_rub": {
+            "type": "string",
+            "title": "Amount Rub"
+          },
+          "rate_locked": {
+            "type": "string",
+            "title": "Rate Locked"
+          },
+          "order_usdt": {
+            "type": "string",
+            "title": "Order Usdt"
+          },
+          "service_fee_usdt": {
+            "type": "string",
+            "title": "Service Fee Usdt"
+          },
+          "total_user_usdt": {
+            "type": "string",
+            "title": "Total User Usdt"
+          },
+          "expires_in_seconds": {
+            "type": "integer",
+            "title": "Expires In Seconds",
+            "default": 900
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount_rub",
+          "rate_locked",
+          "order_usdt",
+          "service_fee_usdt",
+          "total_user_usdt"
+        ],
+        "title": "EstimateOrderResponse"
       },
       "HTTPValidationError": {
         "properties": {
@@ -4024,7 +6720,9 @@
           }
         },
         "type": "object",
-        "required": ["status"],
+        "required": [
+          "status"
+        ],
         "title": "HealthResponse"
       },
       "MaintenanceModeRequest": {
@@ -4035,7 +6733,9 @@
           }
         },
         "type": "object",
-        "required": ["enabled"],
+        "required": [
+          "enabled"
+        ],
         "title": "MaintenanceModeRequest"
       },
       "MaintenanceModeResponse": {
@@ -4046,36 +6746,10 @@
           }
         },
         "type": "object",
-        "required": ["maintenance_mode"],
+        "required": [
+          "maintenance_mode"
+        ],
         "title": "MaintenanceModeResponse"
-      },
-      "MerchantAnalyticsResponse": {
-        "properties": {
-          "daily": {
-            "$ref": "#/components/schemas/PeriodAnalyticsResponse"
-          },
-          "monthly": {
-            "$ref": "#/components/schemas/PeriodAnalyticsResponse"
-          }
-        },
-        "type": "object",
-        "required": ["daily", "monthly"],
-        "title": "MerchantAnalyticsResponse"
-      },
-      "MerchantBalancesResponse": {
-        "properties": {
-          "available_usdt": {
-            "type": "string",
-            "title": "Available Usdt"
-          },
-          "frozen_usdt": {
-            "type": "string",
-            "title": "Frozen Usdt"
-          }
-        },
-        "type": "object",
-        "required": ["available_usdt", "frozen_usdt"],
-        "title": "MerchantBalancesResponse"
       },
       "MerchantFeeRateUpdateRequest": {
         "properties": {
@@ -4092,75 +6766,10 @@
           }
         },
         "type": "object",
-        "required": ["fee_rate"],
-        "title": "MerchantFeeRateUpdateRequest"
-      },
-      "MerchantProfileResponse": {
-        "properties": {
-          "merchant_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Merchant Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "fee_rate": {
-            "type": "string",
-            "title": "Fee Rate"
-          },
-          "is_active": {
-            "type": "boolean",
-            "title": "Is Active"
-          },
-          "available_usdt": {
-            "type": "string",
-            "title": "Available Usdt"
-          },
-          "frozen_usdt": {
-            "type": "string",
-            "title": "Frozen Usdt"
-          },
-          "whitelist_address": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Whitelist Address"
-          },
-          "whitelist_unlock_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Whitelist Unlock At"
-          },
-          "has_totp_enabled": {
-            "type": "boolean",
-            "title": "Has Totp Enabled",
-            "default": false
-          }
-        },
-        "type": "object",
         "required": [
-          "merchant_id",
-          "name",
-          "fee_rate",
-          "is_active",
-          "available_usdt",
-          "frozen_usdt"
+          "fee_rate"
         ],
-        "title": "MerchantProfileResponse"
+        "title": "MerchantFeeRateUpdateRequest"
       },
       "OpenDisputeResponse": {
         "properties": {
@@ -4200,7 +6809,14 @@
           }
         },
         "type": "object",
-        "required": ["dispute_id", "order_id", "status", "reason", "evidence_url", "created_at"],
+        "required": [
+          "dispute_id",
+          "order_id",
+          "status",
+          "reason",
+          "evidence_url",
+          "created_at"
+        ],
         "title": "OpenDisputeResponse"
       },
       "OrderStatus": {
@@ -4276,41 +6892,103 @@
       },
       "OwnerType": {
         "type": "string",
-        "enum": ["trader", "merchant", "platform", "external", "system"],
+        "enum": [
+          "user",
+          "trader",
+          "merchant",
+          "platform",
+          "external",
+          "system"
+        ],
         "title": "OwnerType"
       },
-      "PeriodAnalyticsResponse": {
+      "ParseQrRequest": {
         "properties": {
-          "total_orders": {
-            "type": "integer",
-            "title": "Total Orders"
-          },
-          "paid_orders": {
-            "type": "integer",
-            "title": "Paid Orders"
-          },
-          "conversion_rate": {
+          "qr_payload": {
             "type": "string",
-            "title": "Conversion Rate"
-          },
-          "turnover_rub": {
-            "type": "string",
-            "title": "Turnover Rub"
-          },
-          "turnover_usdt": {
-            "type": "string",
-            "title": "Turnover Usdt"
+            "maxLength": 4096,
+            "minLength": 5,
+            "title": "Qr Payload"
           }
         },
         "type": "object",
         "required": [
-          "total_orders",
-          "paid_orders",
-          "conversion_rate",
-          "turnover_rub",
-          "turnover_usdt"
+          "qr_payload"
         ],
-        "title": "PeriodAnalyticsResponse"
+        "title": "ParseQrRequest"
+      },
+      "ParseQrResponse": {
+        "properties": {
+          "qr_payload": {
+            "type": "string",
+            "title": "Qr Payload"
+          },
+          "qr_hash": {
+            "type": "string",
+            "title": "Qr Hash"
+          },
+          "amount_rub": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Rub"
+          },
+          "merchant_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merchant Name"
+          },
+          "account_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Number"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "payment_purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Purpose"
+          }
+        },
+        "type": "object",
+        "required": [
+          "qr_payload",
+          "qr_hash"
+        ],
+        "title": "ParseQrResponse"
       },
       "PlatformPnlResponse": {
         "properties": {
@@ -4493,6 +7171,24 @@
         ],
         "title": "ReceiptSubmitResponse"
       },
+      "Setup2FAResponse": {
+        "properties": {
+          "secret": {
+            "type": "string",
+            "title": "Secret"
+          },
+          "provisioning_uri": {
+            "type": "string",
+            "title": "Provisioning Uri"
+          }
+        },
+        "type": "object",
+        "required": [
+          "secret",
+          "provisioning_uri"
+        ],
+        "title": "Setup2FAResponse"
+      },
       "SetupTotpResponse": {
         "properties": {
           "secret": {
@@ -4505,8 +7201,67 @@
           }
         },
         "type": "object",
-        "required": ["secret", "provisioning_uri"],
+        "required": [
+          "secret",
+          "provisioning_uri"
+        ],
         "title": "SetupTotpResponse"
+      },
+      "TokenRequest": {
+        "properties": {
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          },
+          "password": {
+            "type": "string",
+            "title": "Password",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "api_key"
+        ],
+        "title": "TokenRequest"
+      },
+      "TokenResponse": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "refresh_token": {
+            "type": "string",
+            "title": "Refresh Token"
+          },
+          "token_type": {
+            "type": "string",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "refresh_token",
+          "expires_in"
+        ],
+        "title": "TokenResponse"
       },
       "TraderBankProfileRequest": {
         "properties": {
@@ -4535,7 +7290,11 @@
           }
         },
         "type": "object",
-        "required": ["bank_name", "account_label", "daily_limit_rub"],
+        "required": [
+          "bank_name",
+          "account_label",
+          "daily_limit_rub"
+        ],
         "title": "TraderBankProfileRequest"
       },
       "TraderBankProfileResponse": {
@@ -4602,7 +7361,10 @@
           }
         },
         "type": "object",
-        "required": ["amount_usdt", "idempotency_key"],
+        "required": [
+          "amount_usdt",
+          "idempotency_key"
+        ],
         "title": "TraderDepositRequest"
       },
       "TraderDepositResponse": {
@@ -4622,7 +7384,11 @@
           }
         },
         "type": "object",
-        "required": ["trader_id", "account_type", "balance_usdt"],
+        "required": [
+          "trader_id",
+          "account_type",
+          "balance_usdt"
+        ],
         "title": "TraderDepositResponse"
       },
       "TraderOrderQrResponse": {
@@ -4651,7 +7417,13 @@
           }
         },
         "type": "object",
-        "required": ["order_id", "qr_payload", "deep_link", "amount_rub", "expires_at"],
+        "required": [
+          "order_id",
+          "qr_payload",
+          "deep_link",
+          "amount_rub",
+          "expires_at"
+        ],
         "title": "TraderOrderQrResponse"
       },
       "TraderOrderSummaryResponse": {
@@ -4854,7 +7626,9 @@
           }
         },
         "type": "object",
-        "required": ["is_online"],
+        "required": [
+          "is_online"
+        ],
         "title": "TraderShiftRequest"
       },
       "TraderTelegramLinkRequest": {
@@ -4874,6 +7648,205 @@
         },
         "type": "object",
         "title": "TraderTelegramLinkRequest"
+      },
+      "UserOpenDisputeRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "UserOpenDisputeRequest"
+      },
+      "UserOpenDisputeResponse": {
+        "properties": {
+          "dispute_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Dispute Id"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Order Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dispute_id",
+          "order_id",
+          "status",
+          "message"
+        ],
+        "title": "UserOpenDisputeResponse"
+      },
+      "UserOrderCancelResponse": {
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Order Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_id",
+          "status",
+          "message"
+        ],
+        "title": "UserOrderCancelResponse"
+      },
+      "UserOrderDetailResponse": {
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Order Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "amount_rub": {
+            "type": "string",
+            "title": "Amount Rub"
+          },
+          "rate_locked": {
+            "type": "string",
+            "title": "Rate Locked"
+          },
+          "amount_usdt": {
+            "type": "string",
+            "title": "Amount Usdt"
+          },
+          "service_fee_usdt": {
+            "type": "string",
+            "title": "Service Fee Usdt"
+          },
+          "total_user_usdt": {
+            "type": "string",
+            "title": "Total User Usdt"
+          },
+          "qr_payload": {
+            "type": "string",
+            "title": "Qr Payload"
+          },
+          "receipt_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Url"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_id",
+          "status",
+          "amount_rub",
+          "rate_locked",
+          "amount_usdt",
+          "service_fee_usdt",
+          "total_user_usdt",
+          "qr_payload",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "UserOrderDetailResponse"
+      },
+      "UserResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "telegram_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Id"
+          },
+          "telegram_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Username"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "default": "user"
+          },
+          "is_banned": {
+            "type": "boolean",
+            "title": "Is Banned",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "UserResponse"
       },
       "ValidationError": {
         "properties": {
@@ -4908,8 +7881,242 @@
           }
         },
         "type": "object",
-        "required": ["loc", "msg", "type"],
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
         "title": "ValidationError"
+      },
+      "Verify2FARequest": {
+        "properties": {
+          "totp_code": {
+            "type": "string",
+            "title": "Totp Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "totp_code"
+        ],
+        "title": "Verify2FARequest"
+      },
+      "Verify2FAResponse": {
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "valid"
+        ],
+        "title": "Verify2FAResponse"
+      },
+      "WalletBalanceResponse": {
+        "properties": {
+          "available_usdt": {
+            "type": "string",
+            "title": "Available Usdt"
+          },
+          "frozen_usdt": {
+            "type": "string",
+            "title": "Frozen Usdt"
+          },
+          "deposit_trc20_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deposit Trc20 Address"
+          },
+          "is_2fa_enabled": {
+            "type": "boolean",
+            "title": "Is 2Fa Enabled",
+            "default": false
+          },
+          "withdrawal_whitelist_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawal Whitelist Address"
+          },
+          "whitelist_unlock_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whitelist Unlock At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "available_usdt",
+          "frozen_usdt"
+        ],
+        "title": "WalletBalanceResponse"
+      },
+      "WalletDepositSimulateRequest": {
+        "properties": {
+          "amount_usdt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount Usdt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount_usdt"
+        ],
+        "title": "WalletDepositSimulateRequest"
+      },
+      "WalletWhitelistRequest": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 8,
+            "title": "Address"
+          },
+          "totp_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 6,
+                "minLength": 6
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totp Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "title": "WalletWhitelistRequest"
+      },
+      "WalletWhitelistResponse": {
+        "properties": {
+          "withdrawal_whitelist_address": {
+            "type": "string",
+            "title": "Withdrawal Whitelist Address"
+          },
+          "whitelist_unlock_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Whitelist Unlock At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "withdrawal_whitelist_address",
+          "whitelist_unlock_at"
+        ],
+        "title": "WalletWhitelistResponse"
+      },
+      "WalletWithdrawRequest": {
+        "properties": {
+          "target_address": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 8,
+            "title": "Target Address"
+          },
+          "amount_usdt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount Usdt"
+          },
+          "totp_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 6,
+                "minLength": 6
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totp Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_address",
+          "amount_usdt"
+        ],
+        "title": "WalletWithdrawRequest"
+      },
+      "WalletWithdrawResponse": {
+        "properties": {
+          "withdrawal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Withdrawal Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "target_address": {
+            "type": "string",
+            "title": "Target Address"
+          },
+          "amount_usdt": {
+            "type": "string",
+            "title": "Amount Usdt"
+          },
+          "network_fee_usdt": {
+            "type": "string",
+            "title": "Network Fee Usdt"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "withdrawal_id",
+          "status",
+          "target_address",
+          "amount_usdt",
+          "network_fee_usdt",
+          "created_at"
+        ],
+        "title": "WalletWithdrawResponse"
       },
       "WebhookDeliveryResponse": {
         "properties": {
@@ -5001,7 +8208,10 @@
           }
         },
         "type": "object",
-        "required": ["address", "totp_code"],
+        "required": [
+          "address",
+          "totp_code"
+        ],
         "title": "WhitelistAddressRequest"
       },
       "WhitelistAddressResponse": {
@@ -5017,7 +8227,10 @@
           }
         },
         "type": "object",
-        "required": ["whitelist_address", "whitelist_unlock_at"],
+        "required": [
+          "whitelist_address",
+          "whitelist_unlock_at"
+        ],
         "title": "WhitelistAddressResponse"
       },
       "WithdrawalConfirmRequest": {
@@ -5030,7 +8243,9 @@
           }
         },
         "type": "object",
-        "required": ["tx_hash"],
+        "required": [
+          "tx_hash"
+        ],
         "title": "WithdrawalConfirmRequest"
       },
       "WithdrawalCreateRequest": {
@@ -5060,7 +8275,11 @@
           }
         },
         "type": "object",
-        "required": ["target_address", "amount_usdt", "totp_code"],
+        "required": [
+          "target_address",
+          "amount_usdt",
+          "totp_code"
+        ],
         "title": "WithdrawalCreateRequest"
       },
       "WithdrawalFailRequest": {
@@ -5078,7 +8297,9 @@
           }
         },
         "type": "object",
-        "required": ["reason"],
+        "required": [
+          "reason"
+        ],
         "title": "WithdrawalFailRequest"
       },
       "WithdrawalResponse": {
@@ -5199,12 +8420,16 @@
   },
   "tags": [
     {
-      "name": "orders",
-      "description": "Merchant Gateway API for payment orders (creation, status, and disputes)"
+      "name": "auth",
+      "description": "JWT authentication and Telegram WebApp login endpoints"
     },
     {
-      "name": "merchant-portal",
-      "description": "Merchant self-service portal (profile, balances, registry, 2FA, withdrawals)"
+      "name": "user",
+      "description": "User QR payment quotes, order creation, tracking, and dispute endpoints"
+    },
+    {
+      "name": "orders",
+      "description": "Merchant Gateway API for payment orders (creation, status, and disputes)"
     },
     {
       "name": "trader",

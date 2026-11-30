@@ -13,5 +13,5 @@ export default defineConfig({
     node: true,
   },
 
-  ignorePatterns: ["node_modules/**", "dist/**", "build/**", "coverage/**"],
+  ignorePatterns: ["node_modules/**", "dist/**", "build/**", "coverage/**", "generated/**"],
 });

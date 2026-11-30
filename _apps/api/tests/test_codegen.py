@@ -31,11 +31,10 @@ def test_get_openapi_spec_structure() -> None:
     assert "AdminKey" in security_schemes
 
     tags = {t["name"] for t in spec.get("tags", [])}
-    assert {"orders", "merchant-portal", "trader", "admin", "health"}.issubset(tags)
+    assert {"auth", "user", "orders", "trader", "admin", "health"}.issubset(tags)
 
     paths = spec.get("paths", {})
     assert "/v1/orders/create" in paths
-    assert "/v1/merchant/profile" in paths
     assert "/v1/trader/shift" in paths
     assert "/v1/admin/disputes" in paths
     assert "/health/live" in paths
@@ -49,7 +48,6 @@ def test_generate_python_client() -> None:
     assert "class P2PApiClient:" in py_code
     assert "async def create_order(" in py_code
     assert "async def get_order(" in py_code
-    assert "async def get_merchant_profile(" in py_code
     assert "async def toggle_trader_shift(" in py_code
     assert "async def get_order_pool(" in py_code
     assert "async def accept_order(" in py_code

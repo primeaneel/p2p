@@ -17,12 +17,16 @@ if TYPE_CHECKING:
 
 TAGS_METADATA: list[dict[str, str]] = [
     {
-        "name": "orders",
-        "description": "Merchant Gateway API for payment orders (creation, status, and disputes)",
+        "name": "auth",
+        "description": "JWT authentication and Telegram WebApp login endpoints",
     },
     {
-        "name": "merchant-portal",
-        "description": "Merchant self-service portal (profile, balances, registry, 2FA, withdrawals)",
+        "name": "user",
+        "description": "User QR payment quotes, order creation, tracking, and dispute endpoints",
+    },
+    {
+        "name": "orders",
+        "description": "Merchant Gateway API for payment orders (creation, status, and disputes)",
     },
     {
         "name": "trader",
@@ -166,14 +170,12 @@ class P2PApiClient:
             headers["X-Admin-Key"] = self.admin_key
         return headers
 
-    # --- Health Endpoints ---
     async def get_health(self) -> dict[str, Any]:
         """Check system readiness and telemetry status."""
         resp = await self._client.get("/health/live")
         resp.raise_for_status()
         return resp.json()
 
-    # --- Merchant Endpoints ---
     async def create_order(
         self,
         *,
@@ -223,7 +225,6 @@ class P2PApiClient:
         resp.raise_for_status()
         return resp.json()
 
-    # --- Trader Endpoints ---
     async def get_trader_profile(self) -> dict[str, Any]:
         """Fetch trader profile, shift status, and USDT balances."""
         resp = await self._client.get(
@@ -270,7 +271,6 @@ class P2PApiClient:
         resp.raise_for_status()
         return resp.json()
 
-    # --- Admin Endpoints ---
     async def set_maintenance_mode(self, enabled: bool) -> dict[str, Any]:
         """Toggle platform-wide maintenance mode."""
         resp = await self._client.post(

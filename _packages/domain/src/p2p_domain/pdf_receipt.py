@@ -63,6 +63,7 @@ class ReceiptVerificationResult:
 
 
 def _parse_amount_from_text(text: str) -> Decimal | None:
+    """Extract and parse RUB amount from extracted PDF text using regex."""
     match = _AMOUNT_RE.search(text)
     if not match:
         return None
@@ -76,6 +77,7 @@ def _parse_amount_from_text(text: str) -> Decimal | None:
 
 
 def _parse_datetime_from_text(text: str) -> datetime | None:
+    """Extract and parse payment timestamp from extracted PDF text."""
     match = _DATETIME_RE.search(text)
     if not match:
         return None

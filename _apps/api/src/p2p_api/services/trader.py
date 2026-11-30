@@ -194,7 +194,6 @@ async def upsert_trader_bank_account(
         .scalars()
         .all()
     )
-    # Starter [MVP] tier allows at most 1 active bank profile at a time.
     for acc in existing_active:
         acc.is_active = False
 

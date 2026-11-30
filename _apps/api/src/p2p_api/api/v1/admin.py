@@ -6,11 +6,22 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
-from p2p_domain.enums import OwnerType
+from p2p_domain.enums import AccountType, OwnerType
 
 from p2p_api.api.deps import AuthAdminDep, DbSessionDep, RedisDep, SettingsDep
 from p2p_api.api.schemas import (
+    AdminMerchantCreateRequest,
+    AdminMerchantDepositRequest,
+    AdminMerchantDepositResponse,
+    AdminMerchantDetailResponse,
+    AdminMerchantResponse,
+    AdminMerchantUpdateRequest,
     AdminOrderDetailResponse,
+    AdminTraderCreateRequest,
+    AdminTraderDetailResponse,
+    AdminTraderResponse,
+    AdminUserDepositRequest,
+    AdminUserDepositResponse,
     AuditLogResponse,
     DisputeDetailResponse,
     DisputeMessageResponse,
@@ -29,7 +40,11 @@ from p2p_api.api.schemas import (
     WithdrawalResponse,
 )
 from p2p_api.api.v1._mappers import (
+    to_admin_merchant_detail_response,
+    to_admin_merchant_response,
     to_admin_order_detail_response,
+    to_admin_trader_detail_response,
+    to_admin_trader_response,
     to_audit_log_response,
     to_dispute_message_response,
     to_trader_order_summary,
@@ -38,14 +53,22 @@ from p2p_api.api.v1._mappers import (
 )
 from p2p_api.db.redis import is_maintenance_mode
 from p2p_api.services.admin import (
+    create_merchant,
+    create_trader,
+    get_admin_merchant,
     get_admin_order,
+    get_admin_trader,
     get_dispute_details,
     get_platform_pnl_report,
     list_admin_orders,
     list_audit_logs,
     list_disputes,
+    list_merchants,
+    list_traders,
     set_maintenance_mode,
     update_merchant_fee_rate,
+    update_merchant_status,
+    update_trader_ban_status,
 )
 from p2p_api.services.finance_ops import (
     confirm_withdrawal,
@@ -132,6 +155,29 @@ async def credit_trader_deposit(
     )
 
 
+@router.post("/users/{user_id}/deposit", response_model=AdminUserDepositResponse)
+async def credit_user_deposit(
+    user_id: UUID,
+    payload: AdminUserDepositRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> AdminUserDepositResponse:
+    """Credit USDT deposit directly to user's available balance via double-entry ledger."""
+    balance = await deposit_owner_usdt(
+        session,
+        owner_type=OwnerType.USER,
+        owner_id=user_id,
+        amount_usdt=payload.amount_usdt,
+        account_type=AccountType.USER_AVAILABLE,
+        idempotency_key=payload.idempotency_key,
+    )
+    return AdminUserDepositResponse(
+        user_id=user_id,
+        amount_usdt=f"{payload.amount_usdt:.6f}",
+        new_balance_usdt=f"{balance:.6f}",
+    )
+
+
 @router.get("/disputes", response_model=list[DisputeSummaryResponse])
 async def get_disputes_queue(
     _admin: AuthAdminDep,
@@ -182,6 +228,7 @@ async def read_dispute_split_screen(
         amount_usdt=f"{details.order.amount_usdt:.6f}",
         rate_locked=f"{details.order.rate_locked:.6f}",
         qr_payload=details.order.qr_payload,
+        user_id=details.order.user_id,
         merchant_id=details.order.merchant_id,
         trader_id=details.order.trader_id,
         receipts=[
@@ -404,3 +451,180 @@ async def read_audit_logs(
         limit=limit,
     )
     return [to_audit_log_response(row) for row in rows]
+
+
+@router.post(
+    "/merchants",
+    response_model=AdminMerchantResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def admin_create_merchant(
+    payload: AdminMerchantCreateRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> AdminMerchantResponse:
+    """Register a new merchant with generated API credentials and platform fee rate."""
+    merchant, api_secret = await create_merchant(
+        session,
+        name=payload.name,
+        fee_rate=payload.fee_rate,
+        is_active=payload.is_active,
+    )
+    return to_admin_merchant_response(merchant, api_secret=api_secret)
+
+
+@router.get("/merchants", response_model=list[AdminMerchantResponse])
+async def admin_list_merchants(
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    is_active: Annotated[bool | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[AdminMerchantResponse]:
+    """List registered merchants with optional active filter and pagination."""
+    merchants = await list_merchants(
+        session,
+        is_active=is_active,
+        limit=limit,
+        offset=offset,
+    )
+    return [to_admin_merchant_response(m) for m in merchants]
+
+
+@router.get("/merchants/{merchant_id}", response_model=AdminMerchantDetailResponse)
+async def admin_get_merchant(
+    merchant_id: UUID,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> AdminMerchantDetailResponse:
+    """Fetch merchant details with Available and Frozen USDT balances."""
+    merchant, available, frozen = await get_admin_merchant(
+        session, merchant_id=merchant_id
+    )
+    return to_admin_merchant_detail_response(merchant, available, frozen)
+
+
+@router.patch("/merchants/{merchant_id}", response_model=AdminMerchantResponse)
+async def admin_update_merchant(
+    merchant_id: UUID,
+    payload: AdminMerchantUpdateRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> AdminMerchantResponse:
+    """Update merchant fee rate and/or active toggle."""
+    merchant = await update_merchant_status(
+        session,
+        merchant_id=merchant_id,
+        fee_rate=payload.fee_rate,
+        is_active=payload.is_active,
+    )
+    return to_admin_merchant_response(merchant)
+
+
+@router.post(
+    "/merchants/{merchant_id}/deposit",
+    response_model=AdminMerchantDepositResponse,
+)
+async def admin_deposit_merchant(
+    merchant_id: UUID,
+    payload: AdminMerchantDepositRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> AdminMerchantDepositResponse:
+    """Credit USDT directly to merchant Available balance via double-entry ledger."""
+    from p2p_api.db.models import AccountType
+
+    new_balance = await deposit_owner_usdt(
+        session,
+        owner_type=OwnerType.MERCHANT,
+        owner_id=merchant_id,
+        account_type=AccountType.MERCHANT_AVAILABLE,
+        amount_usdt=payload.amount_usdt,
+        idempotency_key=payload.idempotency_key,
+    )
+    return AdminMerchantDepositResponse(
+        merchant_id=merchant_id,
+        amount_usdt=f"{payload.amount_usdt:.6f}",
+        new_balance_usdt=f"{new_balance:.6f}",
+    )
+
+
+@router.post(
+    "/traders",
+    response_model=AdminTraderResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def admin_create_trader(
+    payload: AdminTraderCreateRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> AdminTraderResponse:
+    """Register a new trader with generated API key token and spread rate."""
+    trader = await create_trader(
+        session,
+        name=payload.name,
+        spread_rate=payload.spread_rate,
+        telegram_chat_id=payload.telegram_chat_id,
+    )
+    return to_admin_trader_response(trader)
+
+
+@router.get("/traders", response_model=list[AdminTraderResponse])
+async def admin_list_traders(
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    is_online: Annotated[bool | None, Query()] = None,
+    is_banned: Annotated[bool | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[AdminTraderResponse]:
+    """List traders with online and ban status filters."""
+    traders = await list_traders(
+        session,
+        is_online=is_online,
+        is_banned=is_banned,
+        limit=limit,
+        offset=offset,
+    )
+    return [to_admin_trader_response(t) for t in traders]
+
+
+@router.get("/traders/{trader_id}", response_model=AdminTraderDetailResponse)
+async def admin_get_trader(
+    trader_id: UUID,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> AdminTraderDetailResponse:
+    """Fetch trader details with segmented USDT balances and active bank profile."""
+    trader, available, frozen, insurance, bank_account = await get_admin_trader(
+        session, trader_id=trader_id
+    )
+    return to_admin_trader_detail_response(
+        trader, available, frozen, insurance, bank_account
+    )
+
+
+@router.post("/traders/{trader_id}/ban", response_model=AdminTraderResponse)
+async def admin_ban_trader(
+    trader_id: UUID,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> AdminTraderResponse:
+    """Ban trader and mark them offline."""
+    trader = await update_trader_ban_status(
+        session, trader_id=trader_id, is_banned=True
+    )
+    return to_admin_trader_response(trader)
+
+
+@router.post("/traders/{trader_id}/unban", response_model=AdminTraderResponse)
+async def admin_unban_trader(
+    trader_id: UUID,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> AdminTraderResponse:
+    """Unban trader."""
+    trader = await update_trader_ban_status(
+        session, trader_id=trader_id, is_banned=False
+    )
+    return to_admin_trader_response(trader)

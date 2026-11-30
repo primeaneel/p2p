@@ -85,6 +85,22 @@ class ResourceNotFoundError(ApiError):
         super().__init__(404, "NOT_FOUND", message)
 
 
+NotFoundError = ResourceNotFoundError
+
+
+class ConflictError(ApiError):
+    def __init__(self, message: str = "Resource conflict") -> None:
+        super().__init__(409, "CONFLICT", message)
+
+
+class InsufficientFundsError(ApiError):
+    def __init__(self, message: str = "Insufficient available USDT balance") -> None:
+        super().__init__(422, "INSUFFICIENT_FUNDS", message)
+
+
+InvalidStateTransitionError = InvalidOrderStateError
+
+
 class TwoFactorRequiredError(ApiError):
     def __init__(self, message: str = "Invalid or missing 2FA TOTP code") -> None:
         super().__init__(403, "TWO_FACTOR_INVALID", message)

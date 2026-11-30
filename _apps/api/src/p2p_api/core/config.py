@@ -23,24 +23,20 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     admin_api_key: str = "adm_dev_secret_change_me"
 
-    # PostgreSQL (SQLAlchemy + asyncpg)
     database_url: str = "postgresql+asyncpg://p2p:p2p@localhost:5432/p2p"
     db_pool_size: int = 10
     db_max_overflow: int = 20
     db_echo: bool = False
 
-    # Redis & Celery
     redis_url: str = "redis://localhost:6379/0"
     celery_broker_url: str = "redis://localhost:6379/1"
     celery_result_backend: str = "redis://localhost:6379/2"
     redis_lock_ttl_ms: int = 10_000
 
-    # OpenTelemetry
     otel_enabled: bool = True
     otel_service_name: str = "p2p-api"
     otel_exporter_otlp_endpoint: str = "http://localhost:4317"
 
-    # Order lifecycle & SLA timers ([MVP])
     order_ttl_seconds: int = 600
     qr_min_remaining_ttl_seconds: int = 120
     awaiting_receipt_buffer_seconds: int = 300
@@ -48,7 +44,6 @@ class Settings(BaseSettings):
     trader_max_cancels_per_hour: int = 3
     trader_consecutive_skips_limit: int = 3
 
-    # Rate provider & unit economics
     rate_provider_url: str | None = None
     rate_provider_timeout_seconds: float = 3.0
     rate_cache_ttl_seconds: int = 30
@@ -64,11 +59,13 @@ class Settings(BaseSettings):
     whitelist_unlock_delay_hours: int = 24
     insurance_lock_days: int = 5
 
-    # Telegram notifications ([MVP] §4.2)
+    jwt_secret_key: str = "jwt_dev_secret_change_me_in_production"
+    jwt_access_token_expires_seconds: int = 3600
+    jwt_refresh_token_expires_seconds: int = 86400 * 7
+
     telegram_bot_token: str | None = None
     telegram_api_url: str = "http://localhost:8088/v1/telegram"
 
-    # Webhooks & S3/MinIO receipt storage
     webhook_timeout_seconds: float = 5.0
     s3_endpoint_url: str = "http://localhost:9000"
     s3_public_endpoint_url: str | None = None

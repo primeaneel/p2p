@@ -30,6 +30,11 @@ class OrderFinancials:
     platform_fee_usdt: Decimal
     merchant_payout_usdt: Decimal
     trader_spread_usdt: Decimal
+    service_fee_usdt: Decimal = ZERO_USDT
+    total_user_usdt: Decimal = ZERO_USDT
+    trader_reward_usdt: Decimal = ZERO_USDT
+    platform_net_fee_usdt: Decimal = ZERO_USDT
+    trader_collateral_usdt: Decimal = ZERO_USDT
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,10 +54,12 @@ def calculate_order_amounts(
     amount_rub: Decimal,
     exchange_rate: Decimal,
     platform_spread: Decimal,
-    merchant_fee_rate: Decimal,
+    merchant_fee_rate: Decimal = Decimal("0.015000"),
     trader_spread_rate: Decimal = ZERO_USDT,
+    service_fee_rate: Decimal | None = None,
+    trader_reward_rate: Decimal | None = None,
 ) -> OrderFinancials:
-    """Compute locked rate, USDT escrow amount, platform fee, and trader spread."""
+    """Compute locked rate, USDT escrow amount, platform fee, and trader spread/reward."""
     if amount_rub <= Decimal("0"):
         raise ValueError("amount_rub must be positive")
     if exchange_rate <= Decimal("0"):
@@ -63,18 +70,31 @@ def calculate_order_amounts(
     if rate_locked <= ZERO_USDT:
         raise ValueError("rate_locked must be positive")
 
+    fee_rate = service_fee_rate if service_fee_rate is not None else merchant_fee_rate
+    reward_rate = (
+        trader_reward_rate if trader_reward_rate is not None else trader_spread_rate
+    )
+
     amount_usdt = quantize_usdt(normalized_rub / rate_locked)
-    platform_fee_usdt = quantize_usdt(amount_usdt * merchant_fee_rate)
-    merchant_payout_usdt = amount_usdt - platform_fee_usdt
-    trader_spread_usdt = quantize_usdt(amount_usdt * trader_spread_rate)
+    service_fee_usdt = quantize_usdt(amount_usdt * fee_rate)
+    total_user_usdt = amount_usdt + service_fee_usdt
+    trader_reward_usdt = quantize_usdt(amount_usdt * reward_rate)
+    platform_net_fee_usdt = quantize_usdt(service_fee_usdt - trader_reward_usdt)
+
+    merchant_payout_usdt = amount_usdt - service_fee_usdt
 
     return OrderFinancials(
         amount_rub=normalized_rub,
         rate_locked=rate_locked,
         amount_usdt=amount_usdt,
-        platform_fee_usdt=platform_fee_usdt,
+        platform_fee_usdt=service_fee_usdt,
         merchant_payout_usdt=merchant_payout_usdt,
-        trader_spread_usdt=trader_spread_usdt,
+        trader_spread_usdt=trader_reward_usdt,
+        service_fee_usdt=service_fee_usdt,
+        total_user_usdt=total_user_usdt,
+        trader_reward_usdt=trader_reward_usdt,
+        platform_net_fee_usdt=platform_net_fee_usdt,
+        trader_collateral_usdt=amount_usdt,
     )
 
 

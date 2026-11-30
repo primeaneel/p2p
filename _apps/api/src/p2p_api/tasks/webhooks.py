@@ -96,6 +96,7 @@ def record_webhook_delivery(
     """Persist webhook delivery attempt in DB for split-screen dispute review ([MVP] §7.1)."""
 
     async def _insert() -> None:
+        """Insert webhook delivery record into the database."""
         try:
             parsed_order_id = UUID(order_id)
         except Exception:
@@ -285,6 +286,7 @@ def redeliver_order_webhook_task(order_id_str: str) -> bool:
     settings = get_settings()
 
     async def _run() -> bool:
+        """Trigger async webhook redelivery within session context."""
         async with get_session_factory()() as session:
             return await redeliver_order_webhook_async(
                 session, settings=settings, order_id=parsed_id
