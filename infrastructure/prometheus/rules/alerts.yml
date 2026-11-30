@@ -32,3 +32,44 @@ groups:
         annotations:
           summary: "High P95 latency (>2s)"
           description: "95th percentile HTTP response duration exceeds 2000ms."
+
+      - alert: BybitWebSocketStalled
+        expr: (time() - p2p_rates_bybit_last_ticker_timestamp) > 30
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Bybit WebSocket ticker stalled (>30s)"
+          description: "No USDTRUB price update received from Bybit WebSocket for over 30 seconds."
+
+      - alert: TronPollingFailure
+        expr: increase(p2p_tron_deposit_listener_failures_total[5m]) > 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TRC-20 deposit listener consecutive failures"
+          description: "TRC-20 USDT polling listener encountered more than 3 failures in 5 minutes."
+
+      - alert: Http5xxSpikeExceeded
+        expr:
+          (sum(rate(p2p_http_requests_total{status_code=~"5.."}[2m])) /
+          clamp_min(sum(rate(p2p_http_requests_total[2m])), 0.001)) * 100 > 0.5
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HTTP 5xx error rate spike (>0.5%)"
+          description:
+            "HTTP 5xx server errors exceeded 0.5% of total requests over the last 2 minutes."
+
+      - alert: CircuitBreakerActive
+        expr: p2p_circuit_breaker_active == 1
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "P1 ALERT: Financial Circuit Breaker ACTIVE"
+          description:
+            "Ledger invariant violation detected: payouts and withdrawals are halted to protect
+            funds."

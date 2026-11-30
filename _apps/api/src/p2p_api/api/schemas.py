@@ -646,3 +646,37 @@ class AdminSettingsResponse(BaseModel):
     network_fee_usdt: str
     trader_min_available_usdt: str
     updated_at: datetime
+
+
+class TronEnergyStatusResponse(BaseModel):
+    hot_wallet_address: str | None
+    fee_station_enabled: bool
+    provider: str
+    energy_limit: int
+    energy_used: int
+    energy_available: int
+    bandwidth_limit: int
+    bandwidth_used: int
+    bandwidth_available: int
+    trx_balance: str
+    standard_transfer_energy_needed: int
+    new_account_transfer_energy_needed: int
+    savings_estimate_standard: dict[str, str]
+    savings_estimate_new_account: dict[str, str]
+
+
+class TronEnergyRentRequest(BaseModel):
+    recipient_address: str
+    energy_amount: int = Field(default=32000, ge=1000, le=1000000)
+    duration_hours: int = Field(default=1, ge=1, le=72)
+
+
+class TronEnergyRentResponse(BaseModel):
+    rental_id: str
+    provider: str
+    recipient_address: str
+    energy_amount: int
+    duration_hours: int
+    cost_trx: str
+    status: str
+    tx_hash: str | None = None

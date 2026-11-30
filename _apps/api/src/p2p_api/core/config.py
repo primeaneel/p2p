@@ -60,7 +60,39 @@ class Settings(BaseSettings):
     tron_api_key: str | None = None
     tron_usdt_contract: str = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
     tron_poll_interval_seconds: float = 15.0
-    tron_min_confirmations: int = 1
+    tron_min_confirmations: int = 19
+
+    tron_fee_station_enabled: bool = False
+    tron_fee_station_provider: str = "mock"  # "mock", "feee_io", "tronify"
+    tron_fee_station_api_url: str = "https://api.feee.io"
+    tron_fee_station_api_key: str | None = None
+    tron_hot_wallet_address: str | None = None
+    tron_energy_min_threshold: int = 32_000
+    tron_energy_rental_duration_hours: int = 1
+
+    cors_allowed_origins: list[str] = Field(
+        default_factory=lambda: [
+            "http://localhost:3000",
+            "http://localhost:5173",
+            "http://localhost:8000",
+        ]
+    )
+    cors_allow_credentials: bool = True
+    cors_allow_methods: list[str] = Field(default_factory=lambda: ["*"])
+    cors_allow_headers: list[str] = Field(default_factory=lambda: ["*"])
+    security_hsts_seconds: int = 31536000
+    security_hsts_include_subdomains: bool = True
+    security_hsts_preload: bool = True
+
+    rate_limit_enabled: bool = True
+    rate_limit_login_per_minute: int = 10
+    rate_limit_2fa_per_minute: int = 5
+    rate_limit_order_create_per_minute: int = 20
+    rate_limit_general_per_minute: int = 120
+
+    db_statement_timeout_ms: int = 5000
+    db_idle_in_transaction_session_timeout_ms: int = 3000
+    db_lock_timeout_ms: int = 2000
 
     min_withdrawal_usdt: Decimal = Field(default=Decimal("50.000000"))
     default_network_fee_usdt: Decimal = Field(default=Decimal("1.500000"))
@@ -77,6 +109,7 @@ class Settings(BaseSettings):
 
     telegram_bot_token: str | None = None
     telegram_api_url: str = "http://localhost:8088/v1/telegram"
+    telegram_ops_chat_id: str | None = None
 
     webhook_timeout_seconds: float = 5.0
 

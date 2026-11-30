@@ -2,7 +2,7 @@ node_modules/
 /build
 /dist
 /coverage
-generated/
+_apps/api/generated/
 
 .venv/
 

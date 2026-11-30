@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Header, status
+from fastapi import APIRouter, Depends, Header, status
 from p2p_domain.enums import UserRole
 from p2p_domain.exceptions import ConflictError, InvalidPayloadError, UnauthorizedError
 from p2p_domain.security import (
@@ -31,6 +31,11 @@ from p2p_api.api.schemas import (
     Verify2FAResponse,
 )
 from p2p_api.core.config import Settings
+from p2p_api.core.rate_limit import (
+    check_2fa_rate_limit,
+    check_login_rate_limit,
+    check_telegram_auth_rate_limit,
+)
 from p2p_api.db.models import Trader, User
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
@@ -120,7 +125,11 @@ async def register_user(
     return await _issue_tokens(str(user.id), user.role, settings=settings, user=user)
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    dependencies=[Depends(check_login_rate_limit)],
+)
 async def login_user(
     body: AuthLoginRequest,
     session: DbSessionDep,
@@ -162,7 +171,11 @@ async def login_user(
     return await _issue_tokens(str(user.id), user.role, settings=settings, user=user)
 
 
-@router.post("/telegram/oauth", response_model=TokenResponse)
+@router.post(
+    "/telegram/oauth",
+    response_model=TokenResponse,
+    dependencies=[Depends(check_telegram_auth_rate_limit)],
+)
 async def telegram_oauth_login(
     body: TelegramOAuthRequest,
     session: DbSessionDep,
@@ -199,7 +212,11 @@ async def telegram_oauth_login(
     return await _issue_tokens(str(user.id), user.role, settings=settings, user=user)
 
 
-@router.get("/telegram/callback", response_model=TokenResponse)
+@router.get(
+    "/telegram/callback",
+    response_model=TokenResponse,
+    dependencies=[Depends(check_telegram_auth_rate_limit)],
+)
 async def telegram_oauth_callback(
     id: int,
     auth_date: int,
@@ -230,7 +247,11 @@ async def telegram_oauth_callback(
     return await telegram_oauth_login(req, session=session, settings=settings)
 
 
-@router.post("/2fa/verify", response_model=Verify2FAResponse)
+@router.post(
+    "/2fa/verify",
+    response_model=Verify2FAResponse,
+    dependencies=[Depends(check_2fa_rate_limit)],
+)
 async def verify_user_2fa(
     body: Verify2FARequest,
     user: AuthUserDep,

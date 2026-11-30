@@ -551,7 +551,6 @@ def test_telegram_oauth_login_and_callback(test_env: TestEnv) -> None:
     secret_key = hashlib.sha256(bot_token.encode("utf-8")).digest()
     sig = hmac.new(secret_key, check_str.encode("utf-8"), hashlib.sha256).hexdigest()
 
-    # 1. POST /v1/auth/telegram/oauth
     post_resp = test_env.client.post(
         "/v1/auth/telegram/oauth",
         json={**payload, "hash": sig},
@@ -563,14 +562,12 @@ def test_telegram_oauth_login_and_callback(test_env: TestEnv) -> None:
     assert data["user"]["telegram_username"] == "oauth_user"
     assert data["user"]["role"] == "user"
 
-    # 2. GET /v1/auth/telegram/callback (OAuth redirect)
     cb_resp = test_env.client.get(
         f"/v1/auth/telegram/callback?id={tg_id}&auth_date={auth_ts}&hash={sig}&username=oauth_user&first_name=OAuthUser"
     )
     assert cb_resp.status_code == 200
     assert cb_resp.json()["user"]["telegram_id"] == tg_id
 
-    # 3. Bad signature -> 401
     bad_resp = test_env.client.post(
         "/v1/auth/telegram/oauth",
         json={**payload, "hash": "invalid_hash_value"},
@@ -594,12 +591,10 @@ async def test_admin_startup_credentials_generation_and_login(
     assert len(creds.password) >= 16
     assert creds.token
 
-    # Direct token works
     direct_headers = {"Authorization": f"Bearer {creds.token}"}
     maint_resp = test_env.client.get("/v1/admin/reports/pnl", headers=direct_headers)
     assert maint_resp.status_code == 200
 
-    # Password login works via /v1/auth/login
     login_resp = test_env.client.post(
         "/v1/auth/login",
         json={"username": "superadmin", "password": creds.password},

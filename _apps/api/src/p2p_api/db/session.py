@@ -17,14 +17,24 @@ from p2p_api.core.config import get_settings
 
 @lru_cache(maxsize=1)
 def get_engine() -> AsyncEngine:
-    """Create and cache the async PostgreSQL engine."""
+    """Create and cache the async PostgreSQL engine with connection pool timeouts."""
     settings = get_settings()
+    connect_args: dict[str, object] = {}
+    if "postgresql" in settings.database_url:
+        connect_args["server_settings"] = {
+            "statement_timeout": str(settings.db_statement_timeout_ms),
+            "idle_in_transaction_session_timeout": str(
+                settings.db_idle_in_transaction_session_timeout_ms
+            ),
+            "lock_timeout": str(settings.db_lock_timeout_ms),
+        }
     return create_async_engine(
         settings.database_url,
         echo=settings.db_echo,
         pool_size=settings.db_pool_size,
         max_overflow=settings.db_max_overflow,
         pool_pre_ping=True,
+        connect_args=connect_args,
     )
 
 

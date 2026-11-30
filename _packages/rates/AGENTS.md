@@ -75,12 +75,7 @@
 ## 4. Команды проверки `_packages/rates`
 
 ```sh
-# Проверка стилей и линтинг
 uv run --no-sync --all-packages ruff check _packages/rates
-
-# Проверка типов
 uv run --no-sync --all-packages ty check
-
-# Запуск тестов пакета
 uv run --no-sync pytest _packages/rates/tests
 ```

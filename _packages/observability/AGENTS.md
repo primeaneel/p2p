@@ -94,7 +94,5 @@
 uv run --no-sync --all-packages ruff check _packages/observability
 uv run --no-sync --all-packages ty check
 uv run --no-sync pytest _packages/observability
-
-# После изменений проверь интеграцию с _apps/api:
 uv run --no-sync --all-packages pytest
 ```

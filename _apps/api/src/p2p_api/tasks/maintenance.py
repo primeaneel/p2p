@@ -8,14 +8,16 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from p2p_domain.finance import quantize_usdt
 from redis.asyncio import Redis
-from sqlalchemy import delete, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from p2p_api.core.config import Settings, get_settings
 from p2p_api.db.models import (
     Account,
     AccountType,
+    LedgerEntry,
     OwnerType,
     Trader,
     TraderBankAccount,
@@ -24,8 +26,9 @@ from p2p_api.db.models import (
     Withdrawal,
     WithdrawalStatus,
 )
-from p2p_api.db.redis import get_redis_client
+from p2p_api.db.redis import CIRCUIT_BREAKER_KEY, get_redis_client
 from p2p_api.db.session import get_session_factory
+from p2p_api.services.alerting import OpsAlertService
 from p2p_api.services.audit import record_audit_log
 from p2p_api.services.rate_provider import RateProvider
 from p2p_api.tasks.celery_app import celery_app, run_async
@@ -309,3 +312,143 @@ def refresh_rate_cache_task() -> str:
     """Celery Beat task refreshing exchange rate in Redis cache."""
     rate = run_async(refresh_exchange_rate_cache())
     return str(rate)
+
+
+LEDGER_AUDIT_STATUS_KEY = "platform:ledger_audit:latest"
+
+
+async def audit_ledger_invariants(
+    session: AsyncSession,
+    *,
+    redis_client: Redis | None = None,
+) -> dict[str, Any]:
+    """Verify double-entry ledger balance SUM(debit) == SUM(credit) and account balance parity.
+
+    If an invariant breach or balance drift is detected, activates the Redis Circuit Breaker
+    and emits a critical P1 alert.
+    """
+
+    global_stmt = select(
+        func.coalesce(
+            func.sum(
+                case(
+                    (LedgerEntry.direction == "DEBIT", LedgerEntry.amount_usdt),
+                    else_=0,
+                )
+            ),
+            Decimal("0"),
+        ),
+        func.coalesce(
+            func.sum(
+                case(
+                    (LedgerEntry.direction == "CREDIT", LedgerEntry.amount_usdt),
+                    else_=0,
+                )
+            ),
+            Decimal("0"),
+        ),
+    )
+    res = (await session.execute(global_stmt)).one()
+    total_debit = quantize_usdt(Decimal(str(res[0])))
+    total_credit = quantize_usdt(Decimal(str(res[1])))
+    is_balanced = total_debit == total_credit
+
+    parity_stmt = (
+        select(
+            Account.id,
+            Account.account_type,
+            Account.owner_key,
+            Account.balance_usdt,
+            func.coalesce(
+                func.sum(
+                    case(
+                        (LedgerEntry.direction == "CREDIT", LedgerEntry.amount_usdt),
+                        else_=-LedgerEntry.amount_usdt,
+                    )
+                ),
+                Decimal("0"),
+            ).label("computed_balance"),
+        )
+        .outerjoin(LedgerEntry, Account.id == LedgerEntry.account_id)
+        .where(Account.owner_type != OwnerType.EXTERNAL.value)
+        .group_by(
+            Account.id, Account.account_type, Account.owner_key, Account.balance_usdt
+        )
+        .having(
+            Account.balance_usdt
+            != func.coalesce(
+                func.sum(
+                    case(
+                        (LedgerEntry.direction == "CREDIT", LedgerEntry.amount_usdt),
+                        else_=-LedgerEntry.amount_usdt,
+                    )
+                ),
+                Decimal("0"),
+            )
+        )
+    )
+    discrepancies = list((await session.execute(parity_stmt)).all())
+    accounts_drift_count = len(discrepancies)
+
+    healthy = is_balanced and (accounts_drift_count == 0)
+    audit_summary: dict[str, Any] = {
+        "timestamp": datetime.now(UTC).isoformat(),
+        "healthy": healthy,
+        "total_debit_usdt": f"{total_debit:.6f}",
+        "total_credit_usdt": f"{total_credit:.6f}",
+        "accounts_drift_count": accounts_drift_count,
+        "circuit_breaker_active": not healthy,
+    }
+
+    client = redis_client
+    own_redis = False
+    if client is None:
+        client = get_redis_client()
+        own_redis = True
+
+    try:
+        if client is not None:
+            if not healthy:
+                logger.critical(
+                    "P1 ALERT: Financial ledger invariant breached! Triggering Circuit Breaker: %s",
+                    audit_summary,
+                )
+                await client.set(CIRCUIT_BREAKER_KEY, "1")
+                try:
+                    alert_service = OpsAlertService(get_settings())
+                    await alert_service.send_ops_alert(
+                        title="P1 Alert: Ledger Invariant Defect",
+                        message=(
+                            "Financial ledger invariant breach! SUM(debit) != SUM(credit) or account balance drift. "
+                            "Circuit Breaker ACTIVATED."
+                        ),
+                        severity="critical",
+                        context=audit_summary,
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "Failed to dispatch ops alert for circuit breaker: %s",
+                        exc,
+                    )
+            else:
+                await client.set(
+                    LEDGER_AUDIT_STATUS_KEY,
+                    json.dumps(audit_summary),
+                    ex=3600,
+                )
+    finally:
+        if own_redis and client is not None:
+            await client.aclose()
+
+    return audit_summary
+
+
+@celery_app.task(name="p2p_api.tasks.maintenance.audit_ledger_invariants_task")
+def audit_ledger_invariants_task() -> dict[str, Any]:
+    """Periodic Celery Beat task auditing financial ledger integrity with circuit breaker protection."""
+
+    async def _run() -> dict[str, Any]:
+        async with get_session_factory()() as session:
+            return await audit_ledger_invariants(session)
+
+    return dict(run_async(_run()))

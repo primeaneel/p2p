@@ -111,7 +111,6 @@ def test_telegram_oauth_validation() -> None:
         "auth_date": auth_ts,
     }
 
-    # Construct correct signature
     check_str = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
     secret_key = hashlib.sha256(bot_token.encode("utf-8")).digest()
     expected_hash = hmac.new(
@@ -124,12 +123,10 @@ def test_telegram_oauth_validation() -> None:
     assert user_info["id"] == 987654321
     assert user_info["username"] == "alice_crypto"
 
-    # Corrupted hash
     bad_data = {**data, "hash": "bad_hash_signature"}
     valid_bad, _ = validate_telegram_oauth_data(bad_data, bot_token)
     assert valid_bad is False
 
-    # Expired auth_date
     expired_data = {**data, "auth_date": auth_ts - 100_000}
     check_exp = "\n".join(f"{k}={v}" for k, v in sorted(expired_data.items()))
     exp_hash = hmac.new(

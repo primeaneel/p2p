@@ -12,7 +12,9 @@ USDT_TRC20_CONTRACT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
 USDT_TRC20_DECIMALS = 6
 USDT_TRC20_UNIT = Decimal("1000000")
 DEFAULT_TRC20_ENERGY_REQUIRED = 32_000
+DEFAULT_TRC20_ENERGY_NEW_ACCOUNT = 65_000
 DEFAULT_SUN_PER_ENERGY = 420
+DEFAULT_RENTAL_SUN_PER_ENERGY = 80
 SUN_PER_TRX = Decimal("1000000")
 
 
@@ -25,6 +27,57 @@ class ParsedTrc20Transfer:
     to_address: str
     amount_usdt: Decimal
     block_timestamp: int
+
+
+@dataclass(frozen=True, slots=True)
+class EnergySavingsCalculation:
+    """Calculated economic savings from renting Tron Energy via Fee Station vs direct TRX burn."""
+
+    energy_units: int
+    burn_trx: Decimal
+    rent_trx: Decimal
+    savings_trx: Decimal
+    savings_percent: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class EnergyRentalOrder:
+    """Representation of an on-demand Tron Energy delegation order via Fee Station."""
+
+    rental_id: str
+    provider: str
+    recipient_address: str
+    energy_amount: int
+    duration_hours: int
+    cost_trx: Decimal
+    status: str
+    tx_hash: str | None = None
+
+
+def calculate_energy_savings(
+    energy_units: int = DEFAULT_TRC20_ENERGY_REQUIRED,
+    *,
+    sun_per_energy_burn: int = DEFAULT_SUN_PER_ENERGY,
+    sun_per_energy_rent: int = DEFAULT_RENTAL_SUN_PER_ENERGY,
+) -> EnergySavingsCalculation:
+    """Calculate exact TRX cost comparison and percentage savings between burning TRX vs renting energy."""
+    burn_sun = energy_units * sun_per_energy_burn
+    rent_sun = energy_units * sun_per_energy_rent
+    burn_trx = Decimal(burn_sun) / SUN_PER_TRX
+    rent_trx = Decimal(rent_sun) / SUN_PER_TRX
+    savings_trx = burn_trx - rent_trx
+    savings_pct = (
+        (savings_trx / burn_trx * Decimal(100)).quantize(Decimal("0.01"))
+        if burn_trx > 0
+        else Decimal("0.00")
+    )
+    return EnergySavingsCalculation(
+        energy_units=energy_units,
+        burn_trx=burn_trx,
+        rent_trx=rent_trx,
+        savings_trx=savings_trx,
+        savings_percent=savings_pct,
+    )
 
 
 def normalize_tron_address(raw_address: str) -> str:
@@ -50,9 +103,13 @@ def is_valid_trc20_address(address: str) -> bool:
         return False
 
 
-def is_usdt_trc20_contract(contract_address: str) -> bool:
-    """Check if address matches official Tether USDT TRC-20 contract."""
-    return contract_address.strip() == USDT_TRC20_CONTRACT_MAINNET
+def is_usdt_trc20_contract(
+    contract_address: str,
+    expected_contract: str | None = None,
+) -> bool:
+    """Check if address matches official Tether USDT TRC-20 contract (mainnet default or configured custom/testnet)."""
+    target = (expected_contract or USDT_TRC20_CONTRACT_MAINNET).strip()
+    return contract_address.strip() == target
 
 
 def estimate_trc20_transfer_fee_sun(

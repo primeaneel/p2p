@@ -202,7 +202,7 @@
 ## 8. Миграция схемы БД на единую таблицу `users`
 
 - [x] **Alembic миграции**: единая цепочка миграций без веток
-      (`0004_mvp_users_table_and_order_user_id (head)`).
+      (`0005_add_receipt_content_hash (head)`).
 - [x] **Таблица `users`**: создание единой сущности пользователей платформы (`id`, `telegram_id`,
       `role: user | trader | admin`, `totp_secret`, `is_2fa_enabled`, `is_banned`, `password_hash`,
       `deposit_trc20_address`, `whitelist_address`, `whitelist_unlock_at`).
@@ -212,15 +212,93 @@
 
 ---
 
+## 9. Production-Ready Hardening & Release (Целевой релизный контур)
+
+Задачи предрелизной подготовки и обеспечения отказоустойчивости промышленной эксплуатации:
+
+### 9.1. Безопасность, контекст запросов и защита периметра
+
+- [x] **Rate Limiting & Brute-Force Protection**: Redis-based Rate Limiter (Sliding Window) для
+      чувствительных эндпоинтов:
+  - `/v1/auth/login`, `/v1/auth/telegram/*` (защита от брутфорса и credential stuffing);
+  - `/v1/auth/2fa/verify` (жесткий лимит попыток ввода TOTP: 3–5 попыток с блокировкой);
+  - `/v1/user/orders/create` и `/v1/orders/create` (защита от спама ордерами и исчерпания пула
+    трейдеров).
+- [x] **Контекст запроса (Client IP & User-Agent Middleware)**: Извлечение реального IP клиента (с
+      учетом `X-Forwarded-For` / `X-Real-IP`) и `User-Agent`, проброс в `request.state` и
+      `bind_log_context`.
+- [x] **CORS & HTTP Security Headers**:
+  - Настройка `CORSMiddleware` со строгим списком `allow_origins` из конфигурации;
+  - Заголовки безопасности: HSTS (`Strict-Transport-Security`), `X-Content-Type-Options: nosniff`,
+    `X-Frame-Options: DENY`, `Content-Security-Policy`.
+- [ ] **Управление секретами (Secret Management)**: Исключение хранения боевых приватных ключей
+      Tron, API-ключей Bybit/Telegram и JWT-секретов в открытых `.env`-файлах; интеграция с
+      HashiCorp Vault / AWS Secrets Manager / KMS.
+- [ ] **L7 Защита и WAF**: Cloudflare / Reverse-proxy фильтрация ботнетов, Slowloris-атак и
+      маскирование реальных IP-адресов бэкенд-серверов.
+
+### 9.2. Финансовый контроль, аудит и антифрод
+
+- [x] **Фоновый аудит леджера (Continuous Ledger Invariant Watchdog)**:
+  - Периодическая Celery-задача (каждые 5 минут):
+    1. Проверка инварианта `SUM(debit) == SUM(credit)` по всей таблице `ledger_entries`;
+    2. Совпадение текущего баланса каждого счета `accounts.balance` с дельтой его проводок.
+  - Автоматический **Circuit Breaker** (Redis-флаг блокировки выплат и зачислений) и P1-алерт при
+    любом рассинхроне.
+- [x] **Верификация и защита чеков**:
+  - Детекция дубликатов загруженных чеков по Perceptual Hash / OCR хешам (защита от повторного
+    использования одного чека в разных ордерах);
+  - Проверка соответствия реквизитов и времени транзакции в чеке данным ордера (окно времени, банк,
+    сумма).
+- [x] **Динамические лимиты и рейтинг трейдеров**:
+  - Ограничение суммы и емкости одновременно взятых ордеров в зависимости от депозита
+    (`trader_available` / Collateral Capacity);
+  - Автоматическая приостановка трейдера (`is_online = False`) при достижении порога споров (>= 3
+    открытых споров подряд).
+
+### 9.3. База данных, очереди и инфраструктура
+
+- [x] **Connection Pooling (PgBouncer)**: PgBouncer перед PostgreSQL 18 для пулинга соединений
+      FastAPI и Celery.
+- [x] **Таймауты транзакций и блокировок**:
+  - Конфигурация PostgreSQL через `connect_args`:
+    - `statement_timeout = 5000` (5 секунд);
+    - `idle_in_transaction_session_timeout = 3000` (3 секунды);
+    - `lock_timeout = 2000` (2 секунды) для исключения дедлоков и зависших сессий.
+- [ ] **Disaster Recovery (Резервное копирование и PITR)**: Непрерывное архивирование WAL в S3
+      (через `pgBackRest` / `WAL-G`) с поддержкой восстановления на любой момент времени (PITR).
+- [ ] **Отказоустойчивость Redis**: Конфигурация Redis Sentinel / Cluster с персистентностью
+      `appendonly yes` (`appendfsync everysec`).
+
+### 9.4. TRC-20 блокчейн контур
+
+- [x] **Подтверждения глубины блоков (Block Confirmations & Reorg)**: Зачисление депозитов USDT
+      только после 19–20 подтверждений сети Tron (`tron_min_confirmations = 19`) для защиты от
+      реорганизации блокчейна и Double-Spending.
+- [x] **Оптимизация Tron Energy (Fee Station)**: Аренда энергии Tron через стейкинг TRX / пулы
+      (Feee.io / JustLend) для снижения комиссий за перевод TRC-20 USDT с ~$2.5–3.0 до ~$0.5.
+
+### 9.5. Наблюдаемость и алертинг
+
+- [x] **Метрики Prometheus (`/metrics`)**: RED-метрики API (Rate, Errors, Latency) и бизнес-метрики
+      (активные ордера, конверсия, время в Escrow, объем ликвидности).
+- [x] **Алертинг (Telegram Ops)**: Алерты на отвал Bybit WS > 30с, лаг Tron поллинга, всплеск 5xx >
+      0.5%, остаток TRX/USDT на горячем кошельке ниже порога, Circuit Breaker.
+
+---
+
 ## План следующих шагов реализации
 
-1. **Шаг 1 (Auth & User Model):** [ГОТОВО] Таблица `users`, единая модель пользователей и эндпоинты
-   авторизации через Telegram WebApp (`POST /v1/auth/register`, `/v1/auth/login`,
-   `/v1/auth/2fa/verify`, `/v1/auth/refresh`).
-2. **Шаг 2 (User Orders API):** [ГОТОВО] Роутер `_apps/api/src/p2p_api/api/v1/user.py` с методами
-   `parse-qr`, `estimate`, `create`, `cancel`, `dispute`, `get`, `list`.
-3. **Шаг 3 (Wallet & Balance API):** [ГОТОВО] Роутер `_apps/api/src/p2p_api/api/v1/wallet.py`
-   (баланс, TRC-20 адрес пополнения, 2FA, whitelist с 24ч холдом, вывод с заморозкой в леджере).
-4. **Шаг 4 (Cleanup Legacy Gateway):** Удалить устаревший B2B HMAC-контроллер `orders.py`, фоновые
-   задачи `tasks/webhooks.py` и legacy-модели `Merchant` / `WebhookDelivery` после полного перевода
-   клиентов.
+1. **Шаг 1 (Request Context, CORS & Security Headers):** Middleware для извлечения `client_ip` и
+   `user_agent`, проброс в контекст логов, настройка `CORSMiddleware` и security-заголовков (HSTS,
+   CSP, nosniff, DENY).
+2. **Шаг 2 (PostgreSQL Connection Pool Timeouts):** Настройка `statement_timeout`,
+   `idle_in_transaction_session_timeout` и `lock_timeout` в `get_engine()` для защиты от дедлоков и
+   зависших транзакций.
+3. **Шаг 3 (Redis Rate Limiter):** Реализация декоратора / зависимости скользящего окна Redis для
+   эндпоинтов `/v1/auth/login`, `/v1/auth/telegram/*`, `/v1/auth/2fa/verify`,
+   `/v1/user/orders/create`.
+4. **Шаг 4 (Continuous Ledger Watchdog & Circuit Breaker):** Celery-задача проверки целостности
+   двойной записи `SUM(debit) == SUM(credit)` и балансов счетов с автоматическим Circuit Breaker.
+5. **Шаг 5 (Trader Dynamic Collateral & Auto-Suspension):** Проверка залогового обеспечения трейдера
+   и авто-приостановка при превышении лимита споров (> 3 подряд).

@@ -15,7 +15,7 @@ from p2p_domain.exceptions import (
 from p2p_domain.security import verify_totp
 from tronpy.keys import PrivateKey
 
-from p2p_api.api.deps import AuthUserDep, DbSessionDep, SettingsDep
+from p2p_api.api.deps import AuthUserDep, DbSessionDep, RedisDep, SettingsDep
 from p2p_api.api.schemas import (
     DepositAddressResponse,
     Enable2FARequest,
@@ -212,6 +212,7 @@ async def create_wallet_withdrawal(
     body: WalletWithdrawRequest,
     user: AuthUserDep,
     session: DbSessionDep,
+    redis_client: RedisDep,
     settings: SettingsDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     x_2fa_code: Annotated[str | None, Header(alias="X-2FA-Code")] = None,
@@ -234,6 +235,7 @@ async def create_wallet_withdrawal(
         target_address=body.target_address.strip(),
         amount_usdt=body.amount_usdt,
         totp_code=totp,
+        redis_client=redis_client,
     )
     return WalletWithdrawResponse(
         withdrawal_id=withdrawal.id,

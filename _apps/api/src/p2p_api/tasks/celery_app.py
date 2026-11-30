@@ -91,6 +91,10 @@ celery_app.conf.update(
             "task": "p2p_api.tasks.maintenance.snapshot_platform_metrics_task",
             "schedule": 300.0,
         },
+        "audit-ledger-invariants-every-5m": {
+            "task": "p2p_api.tasks.maintenance.audit_ledger_invariants_task",
+            "schedule": 300.0,
+        },
     },
 )
 

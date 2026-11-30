@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -27,7 +28,11 @@ from p2p_domain.exceptions import (
     TraderOfflineError,
 )
 from p2p_domain.finance import ZERO_USDT, quantize_rub, quantize_usdt
-from p2p_domain.pdf_receipt import verify_pdf_receipt
+from p2p_domain.pdf_receipt import (
+    ReceiptVerificationResult,
+    compute_receipt_content_hash,
+    verify_pdf_receipt,
+)
 from p2p_domain.state_machine import assert_transition_allowed
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -59,6 +64,8 @@ from p2p_api.services.storage import S3ReceiptStorage
 
 if TYPE_CHECKING:
     from redis.asyncio import Redis
+
+logger = logging.getLogger(__name__)
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -383,10 +390,12 @@ async def upload_and_record_dispute_receipt(
         mime_type=mime_type,
     )
     receipt_url = await storage.get_presigned_receipt_url(storage_key)
+    content_hash = compute_receipt_content_hash(pdf_bytes)
     receipt = Receipt(
         order_id=order_id,
         mime_type=mime_type,
         storage_key=storage_key,
+        content_hash=content_hash,
         verification_status=ReceiptVerificationStatus.PENDING.value,
     )
     session.add(receipt)
@@ -539,6 +548,31 @@ async def open_trader_dispute(
         trader_id=trader_id,
         payload={"reason": reason, "receipt_storage_key": receipt.storage_key},
     )
+
+    trader_row = (
+        await session.execute(
+            select(Trader).where(Trader.id == trader_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if trader_row is not None:
+        active_disputes = (
+            await session.execute(
+                select(func.count(Dispute.id))
+                .join(Order, Dispute.order_id == Order.id)
+                .where(
+                    Order.trader_id == trader_id,
+                    Dispute.verdict.is_(None),
+                )
+            )
+        ).scalar_one()
+        if active_disputes >= 3:
+            trader_row.is_online = False
+            logger.warning(
+                "Trader %s automatically suspended from shift due to %d active open disputes",
+                trader_id,
+                active_disputes,
+            )
+
     await session.commit()
     await session.refresh(dispute)
     await session.refresh(order)
@@ -584,6 +618,22 @@ async def accept_order_by_trader(
             raise InvalidOrderStateError("Banned trader cannot accept orders")
         if not trader_row.is_online:
             raise TraderOfflineError()
+
+        active_disputes = (
+            await session.execute(
+                select(func.count(Dispute.id))
+                .join(Order, Dispute.order_id == Order.id)
+                .where(
+                    Order.trader_id == trader_row.id,
+                    Dispute.verdict.is_(None),
+                )
+            )
+        ).scalar_one()
+        if active_disputes >= 3:
+            trader_row.is_online = False
+            raise InvalidOrderStateError(
+                "Trader automatically suspended from receiving orders due to excessive active disputes (limit: 3)"
+            )
 
         bank_account = (
             await session.execute(
@@ -739,6 +789,7 @@ async def submit_receipt_pdf(
     mime_type: str,
     storage_key: str | None = None,
     now: datetime | None = None,
+    redis_client: Redis | None = None,
 ) -> tuple[Order, Receipt]:
     """Verify PDF receipt; settle order to paid or move to on_hold on verification failure."""
     current_time = now or datetime.now(UTC)
@@ -765,7 +816,33 @@ async def submit_receipt_pdf(
         mime_type=mime_type,
         expected_amount_rub=order.amount_rub,
         order_accepted_at=order.accepted_at,
+        order_expires_at=order.expires_at,
     )
+
+    content_hash = verification.content_hash
+    if content_hash and verification.verified:
+        dup_stmt = (
+            select(Receipt.id)
+            .where(
+                Receipt.content_hash == content_hash,
+                Receipt.order_id != order.id,
+                Receipt.verification_status == ReceiptVerificationStatus.VERIFIED.value,
+            )
+            .limit(1)
+        )
+        has_dup = (await session.execute(dup_stmt)).scalar_one_or_none()
+        if has_dup is not None:
+            verification = ReceiptVerificationResult(
+                verified=False,
+                pdf_producer=verification.pdf_producer,
+                pdf_creator=verification.pdf_creator,
+                parsed_amount_rub=verification.parsed_amount_rub,
+                parsed_paid_at=verification.parsed_paid_at,
+                content_hash=content_hash,
+                raw_sha256=verification.raw_sha256,
+                operation_id=verification.operation_id,
+                failure_reason="Duplicate receipt detected: this payment receipt was already submitted and verified for another order",
+            )
 
     resolved_storage_key = storage_key or await S3ReceiptStorage(
         settings
@@ -789,8 +866,14 @@ async def submit_receipt_pdf(
         ),
         failure_reason=verification.failure_reason,
         storage_key=resolved_storage_key,
+        content_hash=content_hash,
     )
     session.add(receipt)
+
+    if redis_client is not None and content_hash and verification.verified:
+        await redis_client.set(
+            f"receipt:hash:{content_hash}", str(order.id), ex=86400 * 30
+        )
 
     if verification.verified:
         assert_transition_allowed(current_status, OrderStatus.PAID)

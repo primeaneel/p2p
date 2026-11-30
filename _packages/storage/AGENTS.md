@@ -76,12 +76,7 @@
 ## 4. Команды проверки `_packages/storage`
 
 ```sh
-# Проверка стилей и линтинг
 uv run --no-sync --all-packages ruff check _packages/storage
-
-# Проверка статической типизации
 uv run --no-sync --all-packages ty check
-
-# Запуск тестов всего репозитория
 uv run --no-sync --all-packages pytest
 ```

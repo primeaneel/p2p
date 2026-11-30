@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from p2p_domain.exceptions import (
     InvalidOrderStateError,
+    MaintenanceModeError,
     ResourceNotFoundError,
     TwoFactorRequiredError,
     WhitelistLockedError,
@@ -15,6 +16,7 @@ from p2p_domain.exceptions import (
 )
 from p2p_domain.finance import ZERO_USDT, quantize_usdt
 from p2p_domain.security import generate_totp_secret, verify_totp
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +30,7 @@ from p2p_api.db.models import (
     Withdrawal,
     WithdrawalStatus,
 )
+from p2p_api.db.redis import is_circuit_breaker_active
 from p2p_api.services.audit import record_audit_log
 from p2p_api.services.ledger import (
     complete_withdrawal_escrow,
@@ -207,8 +210,14 @@ async def request_withdrawal(
     amount_usdt: Decimal,
     totp_code: str,
     now: datetime | None = None,
+    redis_client: Redis | None = None,
 ) -> Withdrawal:
     """Create a withdrawal request enforcing min amount, network fee, 2FA, whitelist, and cooldown."""
+    if redis_client is not None and await is_circuit_breaker_active(redis_client):
+        raise MaintenanceModeError(
+            "Platform withdrawals temporarily paused by financial circuit breaker"
+        )
+
     current_time = now or datetime.now(UTC)
     normalized_amount = quantize_usdt(amount_usdt)
     network_fee = quantize_usdt(settings.default_network_fee_usdt)

@@ -6,8 +6,10 @@ import logging
 from typing import Any
 
 from p2p_api.core.config import get_settings
+from p2p_api.core.metrics import record_tron_listener_failure
 from p2p_api.db.redis import get_redis_client
 from p2p_api.db.session import get_session_factory
+from p2p_api.services.alerting import OpsAlertService
 from p2p_api.services.deposit_listener import TronDepositListener
 from p2p_api.tasks.celery_app import celery_app, run_async
 
@@ -45,5 +47,18 @@ def poll_trc20_deposits_task() -> list[dict[str, Any]]:
     try:
         return run_async(execute_poll_trc20_deposits())
     except Exception as exc:
+        record_tron_listener_failure()
         logger.exception("Failed during periodic TRC-20 deposit polling: %s", exc)
+        try:
+            alert_service = OpsAlertService(settings)
+            run_async(
+                alert_service.send_ops_alert(
+                    title="Tron Deposit Polling Failure",
+                    message=f"TRC-20 deposit listener failed: {exc}",
+                    severity="warning",
+                    context={"error": str(exc)},
+                )
+            )
+        except Exception:
+            pass
         return []

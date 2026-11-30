@@ -1,8 +1,13 @@
 """Pure domain package for P2P Processing Platform."""
 
 from p2p_domain.blockchain import (
+    DEFAULT_TRC20_ENERGY_NEW_ACCOUNT,
+    DEFAULT_TRC20_ENERGY_REQUIRED,
     USDT_TRC20_CONTRACT_MAINNET,
+    EnergyRentalOrder,
+    EnergySavingsCalculation,
     ParsedTrc20Transfer,
+    calculate_energy_savings,
     estimate_trc20_transfer_fee_sun,
     is_usdt_trc20_contract,
     is_valid_trc20_address,
@@ -23,6 +28,7 @@ from p2p_domain.enums import (
 )
 from p2p_domain.pdf_receipt import (
     ReceiptVerificationResult,
+    compute_receipt_content_hash,
     verify_pdf_receipt,
 )
 from p2p_domain.qr import (
@@ -54,7 +60,11 @@ from p2p_domain.security import (
 
 __all__ = [
     "AccountType",
+    "DEFAULT_TRC20_ENERGY_NEW_ACCOUNT",
+    "DEFAULT_TRC20_ENERGY_REQUIRED",
     "DisputeVerdict",
+    "EnergyRentalOrder",
+    "EnergySavingsCalculation",
     "LedgerDirection",
     "LedgerReferenceType",
     "OrderStatus",
@@ -66,8 +76,10 @@ __all__ = [
     "USDT_TRC20_CONTRACT_MAINNET",
     "UserRole",
     "WithdrawalStatus",
+    "calculate_energy_savings",
     "canonical_json_bytes",
     "compute_hmac_sha256",
+    "compute_receipt_content_hash",
     "compute_totp",
     "create_jwt_token",
     "decode_jwt_token",

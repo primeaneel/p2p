@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Query, status
+from fastapi import APIRouter, Depends, Header, Query, status
 from p2p_domain.enums import OrderStatus
 from p2p_domain.exceptions import InvalidPayloadError
 from p2p_domain.qr import parse_and_validate_qr
@@ -24,6 +24,7 @@ from p2p_api.api.schemas import (
     UserOrderCancelResponse,
     UserOrderDetailResponse,
 )
+from p2p_api.core.rate_limit import check_order_create_rate_limit
 from p2p_api.db.models import Order
 from p2p_api.services.cache import (
     build_cache_key,
@@ -127,11 +128,13 @@ async def estimate_order(
     "",
     response_model=UserOrderDetailResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(check_order_create_rate_limit)],
 )
 @router.post(
     "/create",
     response_model=UserOrderDetailResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(check_order_create_rate_limit)],
 )
 async def create_order_endpoint(
     body: CreateUserOrderRequest,

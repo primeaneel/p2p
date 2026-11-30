@@ -148,3 +148,15 @@ class OrderAmountOutOfTierLimitsError(ApiError):
         self, message: str = "Order amount is outside Starter tier RUB limits"
     ) -> None:
         super().__init__(422, "ORDER_AMOUNT_OUT_OF_LIMITS", message)
+
+
+class RateLimitExceededError(ApiError):
+    def __init__(
+        self, message: str = "Rate limit exceeded. Please try again later."
+    ) -> None:
+        super().__init__(429, "RATE_LIMIT_EXCEEDED", message)
+
+
+class FeeStationError(ApiError):
+    def __init__(self, message: str = "Tron Fee Station energy rental failed") -> None:
+        super().__init__(502, "FEE_STATION_ERROR", message)

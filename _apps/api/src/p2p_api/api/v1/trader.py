@@ -363,6 +363,7 @@ async def upload_order_receipt(
     trader: AuthTraderDep,
     session: DbSessionDep,
     settings: SettingsDep,
+    redis_client: RedisDep,
     file: Annotated[UploadFile, File(...)],
 ) -> ReceiptSubmitResponse:
     """Upload PDF payment receipt for automatic verification and settlement."""
@@ -377,6 +378,7 @@ async def upload_order_receipt(
         trader_id=trader.id,
         pdf_bytes=pdf_bytes,
         mime_type=file.content_type or "application/octet-stream",
+        redis_client=redis_client,
     )
     await dispatch_order_status_webhook(session, settings=settings, order=order)
     return ReceiptSubmitResponse(
@@ -518,6 +520,7 @@ async def create_trader_withdrawal(
     payload: WithdrawalCreateRequest,
     trader: AuthTraderDep,
     session: DbSessionDep,
+    redis_client: RedisDep,
     settings: SettingsDep,
 ) -> WithdrawalResponse:
     """Request a USDT withdrawal (enforces 50 USDT min, network fee, 2FA, whitelist, 24h cooldown)."""
@@ -529,6 +532,7 @@ async def create_trader_withdrawal(
         target_address=payload.target_address,
         amount_usdt=payload.amount_usdt,
         totp_code=payload.totp_code,
+        redis_client=redis_client,
     )
     return to_withdrawal_response(withdrawal)
 

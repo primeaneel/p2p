@@ -6,7 +6,6 @@
   "scripts": {
     "lint": "oxlint . --fix",
     "format": "oxfmt --write .",
-    "codegen": "uv run python -m p2p_api.codegen",
     "prepare": "husky"
   },
   "devDependencies": {
