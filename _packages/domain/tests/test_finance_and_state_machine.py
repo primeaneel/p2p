@@ -27,6 +27,25 @@ def test_calculate_order_amounts_preserves_exact_usdt_sum() -> None:
     assert fin.trader_spread_usdt == Decimal("0.810811")
 
 
+def test_calculate_order_amounts_c2b_model() -> None:
+    fin = calculate_order_amounts(
+        amount_rub=Decimal("5000.00"),
+        exchange_rate=Decimal("90.000000"),
+        platform_spread=Decimal("2.500000"),
+        service_fee_rate=Decimal("0.020000"),
+        trader_reward_rate=Decimal("0.010000"),
+    )
+
+    assert fin.rate_locked == Decimal("92.500000")
+    assert fin.amount_usdt == Decimal("54.054054")
+    assert fin.service_fee_usdt == Decimal("1.081081")
+    assert fin.total_user_usdt == Decimal("55.135135")
+    assert fin.trader_reward_usdt == Decimal("0.540541")
+    assert fin.platform_net_fee_usdt == Decimal("0.540540")
+    assert fin.trader_collateral_usdt == fin.amount_usdt
+    assert fin.total_user_usdt == fin.amount_usdt + fin.service_fee_usdt
+
+
 def test_recalculate_expired_paid_uses_worst_rate_for_trader() -> None:
     recalc = recalculate_expired_paid(
         amount_rub=Decimal("5000.00"),

@@ -15,6 +15,8 @@ trace_id_var: ContextVar[str | None] = ContextVar("trace_id", default=None)
 order_id_var: ContextVar[str | None] = ContextVar("order_id", default=None)
 merchant_id_var: ContextVar[str | None] = ContextVar("merchant_id", default=None)
 trader_id_var: ContextVar[str | None] = ContextVar("trader_id", default=None)
+user_id_var: ContextVar[str | None] = ContextVar("user_id", default=None)
+role_var: ContextVar[str | None] = ContextVar("role", default=None)
 
 SENSITIVE_KEYS = frozenset(
     {
@@ -61,6 +63,8 @@ def bind_log_context(
     order_id: str | None = None,
     merchant_id: str | None = None,
     trader_id: str | None = None,
+    user_id: str | None = None,
+    role: str | None = None,
 ) -> None:
     """Bind request/task identifiers to ContextVars for structured logging."""
     if trace_id is not None:
@@ -71,6 +75,10 @@ def bind_log_context(
         merchant_id_var.set(merchant_id)
     if trader_id is not None:
         trader_id_var.set(trader_id)
+    if user_id is not None:
+        user_id_var.set(user_id)
+    if role is not None:
+        role_var.set(role)
 
 
 def clear_log_context() -> None:
@@ -79,6 +87,8 @@ def clear_log_context() -> None:
     order_id_var.set(None)
     merchant_id_var.set(None)
     trader_id_var.set(None)
+    user_id_var.set(None)
+    role_var.set(None)
 
 
 def get_current_trace_id() -> str | None:
@@ -113,6 +123,8 @@ class JsonLogFormatter(logging.Formatter):
             "trace_id": otel_trace_id or trace_id_var.get(),
             "span_id": otel_span_id,
             "order_id": getattr(record, "order_id", None) or order_id_var.get(),
+            "user_id": getattr(record, "user_id", None) or user_id_var.get(),
+            "role": getattr(record, "role", None) or role_var.get(),
             "merchant_id": getattr(record, "merchant_id", None)
             or merchant_id_var.get(),
             "trader_id": getattr(record, "trader_id", None) or trader_id_var.get(),

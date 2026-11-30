@@ -17,6 +17,14 @@ if TYPE_CHECKING:
 
 TAGS_METADATA: list[dict[str, str]] = [
     {
+        "name": "auth",
+        "description": "JWT authentication and Telegram WebApp login endpoints",
+    },
+    {
+        "name": "user",
+        "description": "User QR payment quotes, order creation, tracking, and dispute endpoints",
+    },
+    {
         "name": "orders",
         "description": "Merchant Gateway API for payment orders (creation, status, and disputes)",
     },

@@ -27,6 +27,10 @@ class ParsedQr:
     qr_hash: str
     amount_rub: Decimal
     qr_expires_at: datetime | None
+    merchant_name: str | None = None
+    account_number: str | None = None
+    bank_name: str | None = None
+    payment_purpose: str | None = None
 
 
 def _parse_kopecks_to_rub(raw_sum: str) -> Decimal:
@@ -83,7 +87,7 @@ def _parse_ttl_timestamp(
 def _parse_nspk_url(
     raw_qr: str,
     *,
-    expected_amount_rub: Decimal,
+    expected_amount_rub: Decimal | None = None,
     min_remaining_ttl_seconds: int,
     now: datetime,
 ) -> ParsedQr:
@@ -101,7 +105,9 @@ def _parse_nspk_url(
     if raw_sum is None:
         raise QrAmountMismatchError("NSPK QR payload does not contain sum parameter")
     qr_amount_rub = _parse_kopecks_to_rub(raw_sum)
-    if qr_amount_rub != quantize_rub(expected_amount_rub):
+    if expected_amount_rub is not None and qr_amount_rub != quantize_rub(
+        expected_amount_rub
+    ):
         raise QrAmountMismatchError(
             f"QR amount {qr_amount_rub} does not match expected {quantize_rub(expected_amount_rub)}"
         )
@@ -118,18 +124,20 @@ def _parse_nspk_url(
         ("https", "qr.nspk.ru", parsed.path.rstrip("/"), "", normalized_query, "")
     )
     qr_hash = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    bank_id = params.get("bank")
     return ParsedQr(
         normalized_payload=normalized,
         qr_hash=qr_hash,
         amount_rub=qr_amount_rub,
         qr_expires_at=qr_expires_at,
+        bank_name=f"Bank {bank_id}" if bank_id else None,
     )
 
 
 def _parse_gost_qr(
     raw_qr: str,
     *,
-    expected_amount_rub: Decimal,
+    expected_amount_rub: Decimal | None = None,
     min_remaining_ttl_seconds: int,
     now: datetime,
 ) -> ParsedQr:
@@ -154,7 +162,9 @@ def _parse_gost_qr(
     if raw_sum is None:
         raise QrAmountMismatchError("GOST QR payload does not contain Sum field")
     qr_amount_rub = _parse_kopecks_to_rub(raw_sum)
-    if qr_amount_rub != quantize_rub(expected_amount_rub):
+    if expected_amount_rub is not None and qr_amount_rub != quantize_rub(
+        expected_amount_rub
+    ):
         raise QrAmountMismatchError(
             f"QR amount {qr_amount_rub} does not match expected {quantize_rub(expected_amount_rub)}"
         )
@@ -173,13 +183,17 @@ def _parse_gost_qr(
         qr_hash=qr_hash,
         amount_rub=qr_amount_rub,
         qr_expires_at=qr_expires_at,
+        merchant_name=fields_lower.get("name"),
+        account_number=fields_lower.get("personalacc"),
+        bank_name=fields_lower.get("bankname"),
+        payment_purpose=fields_lower.get("purpose"),
     )
 
 
 def parse_and_validate_qr(
     qr_payload: str,
     *,
-    expected_amount_rub: Decimal,
+    expected_amount_rub: Decimal | None = None,
     min_remaining_ttl_seconds: int = 120,
     now: datetime | None = None,
 ) -> ParsedQr:

@@ -160,3 +160,38 @@ def decrypt_symmetric(token: str, secret_key: str) -> str:
     fernet = Fernet(_derive_fernet_key(secret_key))
     decrypted_bytes = fernet.decrypt(token.encode("ascii"))
     return decrypted_bytes.decode("utf-8")
+
+
+def parse_telegram_webapp_init_data(init_data: str) -> dict[str, str]:
+    """Parse url-encoded Telegram WebApp initData string into dictionary."""
+    from urllib.parse import parse_qsl
+
+    return dict(parse_qsl(init_data, keep_blank_values=True))
+
+
+def validate_telegram_webapp_data(
+    init_data: str, bot_token: str
+) -> tuple[bool, dict[str, Any]]:
+    """Validate Telegram WebApp initData using bot_token HMAC-SHA256 signature."""
+    from urllib.parse import parse_qsl
+
+    parsed = dict(parse_qsl(init_data, keep_blank_values=True))
+    if "hash" not in parsed:
+        return False, {}
+    received_hash = parsed.pop("hash")
+    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
+    secret_key = hmac.new(
+        b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256
+    ).digest()
+    expected_hash = hmac.new(
+        secret_key, data_check_string.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(expected_hash, received_hash):
+        return False, {}
+    user_info: dict[str, Any] = {}
+    if "user" in parsed:
+        try:
+            user_info = orjson.loads(parsed["user"])
+        except Exception:
+            user_info = {}
+    return True, user_info

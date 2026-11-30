@@ -21,6 +21,8 @@ dependencies = [
   "orjson>=3.10.0",
   "p2p-domain",
   "p2p-observability",
+  "p2p-rates",
+  "p2p-storage",
   "pwdlib[argon2]>=0.2.1",
   "pydantic>=2.10.0",
   "pydantic-settings>=2.7.0",
@@ -38,6 +40,8 @@ dependencies = [
 [tool.uv.sources]
 p2p-domain = { workspace = true }
 p2p-observability = { workspace = true }
+p2p-rates = { workspace = true }
+p2p-storage = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/p2p_api"]

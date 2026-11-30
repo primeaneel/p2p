@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from p2p_domain.enums import OrderStatus
+
 from p2p_api.api.schemas import (
     AdminMerchantDetailResponse,
     AdminMerchantResponse,
@@ -30,7 +32,11 @@ from p2p_api.db.models import (
 
 
 def to_trader_order_summary(order: Order) -> TraderOrderSummaryResponse:
-    """Map Order ORM model to TraderOrderSummaryResponse schema."""
+    """Map Order ORM model to TraderOrderSummaryResponse schema.
+
+    In the pool (status == 'created'), qr_payload is masked as empty string per docs/API_CONTRACTS.md.
+    """
+    is_pool = order.status == OrderStatus.CREATED.value
     return TraderOrderSummaryResponse(
         order_id=order.id,
         status=order.status,
@@ -38,7 +44,7 @@ def to_trader_order_summary(order: Order) -> TraderOrderSummaryResponse:
         amount_usdt=f"{order.amount_usdt:.6f}",
         rate_locked=f"{order.rate_locked:.6f}",
         trader_spread_usdt=f"{order.trader_spread_usdt:.6f}",
-        qr_payload=order.qr_payload,
+        qr_payload="" if is_pool else order.qr_payload,
         accepted_at=order.accepted_at,
         expires_at=order.expires_at,
         receipt_buffer_until=order.receipt_buffer_until,
@@ -115,6 +121,7 @@ def to_admin_order_detail_response(
     """Map Order ORM model and receipt URL to AdminOrderDetailResponse schema."""
     return AdminOrderDetailResponse(
         order_id=order.id,
+        user_id=order.user_id,
         merchant_id=order.merchant_id,
         merchant_order_id=order.merchant_order_id,
         trader_id=order.trader_id,

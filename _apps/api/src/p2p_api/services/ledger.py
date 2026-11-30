@@ -330,6 +330,68 @@ async def settle_paid_order(
     return tx_id
 
 
+async def settle_paid_user_order(
+    session: AsyncSession,
+    *,
+    order_id: UUID,
+    user_id: UUID,
+    trader_id: UUID,
+    amount_usdt: Decimal,
+    service_fee_usdt: Decimal,
+    trader_reward_usdt: Decimal,
+    trader_collateral_usdt: Decimal,
+    idempotency_key: str,
+) -> UUID | None:
+    """Settle a paid C2B user order: debit user_frozen & trader_frozen, credit trader_available & platform_fee."""
+    user_frozen = await get_or_create_account(
+        session,
+        account_type=AccountType.USER_FROZEN,
+        owner_type=OwnerType.USER,
+        owner_id=user_id,
+    )
+    trader_frozen = await get_or_create_account(
+        session,
+        account_type=AccountType.TRADER_FROZEN,
+        owner_type=OwnerType.TRADER,
+        owner_id=trader_id,
+    )
+    trader_available = await get_or_create_account(
+        session,
+        account_type=AccountType.TRADER_AVAILABLE,
+        owner_type=OwnerType.TRADER,
+        owner_id=trader_id,
+    )
+    platform_fee = await get_or_create_account(
+        session,
+        account_type=AccountType.PLATFORM_FEE,
+        owner_type=OwnerType.PLATFORM,
+        owner_id=None,
+    )
+
+    total_user_usdt = quantize_usdt(amount_usdt + service_fee_usdt)
+    collateral = quantize_usdt(trader_collateral_usdt)
+    trader_payout = quantize_usdt(amount_usdt + trader_reward_usdt + collateral)
+    platform_net_fee = quantize_usdt(service_fee_usdt - trader_reward_usdt)
+
+    lines: list[LedgerLine] = [
+        LedgerLine(user_frozen.id, LedgerDirection.DEBIT, total_user_usdt),
+        LedgerLine(trader_frozen.id, LedgerDirection.DEBIT, collateral),
+        LedgerLine(trader_available.id, LedgerDirection.CREDIT, trader_payout),
+    ]
+    if platform_net_fee > ZERO_USDT:
+        lines.append(
+            LedgerLine(platform_fee.id, LedgerDirection.CREDIT, platform_net_fee)
+        )
+
+    return await post_transaction(
+        session,
+        lines=lines,
+        reference_type=LedgerReferenceType.ORDER,
+        reference_id=order_id,
+        idempotency_key=f"{idempotency_key}:user_settlement",
+    )
+
+
 async def re_reserve_from_available_or_insurance(
     session: AsyncSession,
     *,
@@ -384,6 +446,8 @@ async def re_reserve_from_available_or_insurance(
 
 def _owner_account_types(owner_type: OwnerType) -> tuple[AccountType, AccountType]:
     """Map owner type to corresponding available and frozen ledger account types."""
+    if owner_type == OwnerType.USER:
+        return AccountType.USER_AVAILABLE, AccountType.USER_FROZEN
     if owner_type == OwnerType.TRADER:
         return AccountType.TRADER_AVAILABLE, AccountType.TRADER_FROZEN
     if owner_type == OwnerType.MERCHANT:

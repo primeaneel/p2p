@@ -47,6 +47,36 @@ class HealthResponse(BaseModel):
     checks: dict[str, str] = Field(default_factory=dict)
 
 
+class UserResponse(BaseModel):
+    id: UUID
+    telegram_id: int | None = None
+    telegram_username: str | None = None
+    role: str = "user"
+    is_banned: bool = False
+
+
+class AuthRegisterRequest(BaseModel):
+    init_data: str | None = None
+    telegram_id: int | None = None
+    telegram_username: str | None = None
+    role: str = "user"
+    password: str | None = None
+
+
+class AuthLoginRequest(BaseModel):
+    init_data: str | None = None
+    telegram_id: int | None = None
+    password: str | None = None
+
+
+class Verify2FARequest(BaseModel):
+    totp_code: str
+
+
+class Verify2FAResponse(BaseModel):
+    valid: bool
+
+
 class TokenRequest(BaseModel):
     api_key: str
     password: str = ""
@@ -57,6 +87,7 @@ class TokenResponse(BaseModel):
     refresh_token: str
     token_type: str = "bearer"
     expires_in: int
+    user: UserResponse | None = None
 
 
 class CreateOrderRequest(BaseModel):
@@ -87,11 +118,76 @@ class OrderStatusResponse(BaseModel):
     updated_at: datetime
 
 
+class ParseQrRequest(BaseModel):
+    qr_payload: str = Field(min_length=5, max_length=4096)
+
+
+class ParseQrResponse(BaseModel):
+    qr_payload: str
+    qr_hash: str
+    amount_rub: str | None = None
+    merchant_name: str | None = None
+    account_number: str | None = None
+    bank_name: str | None = None
+    payment_purpose: str | None = None
+
+
+class EstimateOrderRequest(BaseModel):
+    amount_rub: StrictAmountRub
+
+
+class EstimateOrderResponse(BaseModel):
+    amount_rub: str
+    rate_locked: str
+    order_usdt: str
+    service_fee_usdt: str
+    total_user_usdt: str
+    expires_in_seconds: int = 900
+
+
+class CreateUserOrderRequest(BaseModel):
+    qr_payload: str = Field(min_length=5, max_length=4096)
+    amount_rub: StrictAmountRub
+
+
+class UserOrderDetailResponse(BaseModel):
+    order_id: UUID
+    status: str
+    amount_rub: str
+    rate_locked: str
+    amount_usdt: str
+    service_fee_usdt: str
+    total_user_usdt: str
+    qr_payload: str
+    receipt_url: str | None = None
+    expires_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class UserOrderCancelResponse(BaseModel):
+    order_id: UUID
+    status: str
+    message: str
+
+
+class UserOpenDisputeRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=512)
+
+
+class UserOpenDisputeResponse(BaseModel):
+    dispute_id: UUID
+    order_id: UUID
+    status: str
+    message: str
+
+
 class AdminOrderDetailResponse(BaseModel):
     order_id: UUID
-    merchant_id: UUID
-    merchant_order_id: str
-    trader_id: UUID | None
+    user_id: UUID | None = None
+    merchant_id: UUID | None = None
+    merchant_order_id: str | None = None
+    trader_id: UUID | None = None
     status: str
     amount_rub: str
     amount_usdt: str
@@ -99,7 +195,7 @@ class AdminOrderDetailResponse(BaseModel):
     platform_fee_usdt: str
     trader_spread_usdt: str
     qr_payload: str
-    webhook_url: str
+    webhook_url: str | None = None
     accepted_at: datetime | None
     expires_at: datetime
     receipt_url: str | None
@@ -169,6 +265,60 @@ class WithdrawalResponse(BaseModel):
     failure_reason: str | None
     created_at: datetime
     completed_at: datetime | None
+
+
+class WalletBalanceResponse(BaseModel):
+    available_usdt: str
+    frozen_usdt: str
+    deposit_trc20_address: str | None = None
+    is_2fa_enabled: bool = False
+    withdrawal_whitelist_address: str | None = None
+    whitelist_unlock_at: datetime | None = None
+
+
+class DepositAddressResponse(BaseModel):
+    address: str
+    currency: str = "USDT"
+    network: str = "TRC20"
+
+
+class Setup2FAResponse(BaseModel):
+    secret: str
+    provisioning_uri: str
+
+
+class Enable2FARequest(BaseModel):
+    totp_code: str = Field(min_length=6, max_length=6)
+
+
+class Enable2FAResponse(BaseModel):
+    is_2fa_enabled: bool
+    message: str
+
+
+class WalletWhitelistRequest(BaseModel):
+    address: str = Field(min_length=8, max_length=255)
+    totp_code: str | None = Field(default=None, min_length=6, max_length=6)
+
+
+class WalletWhitelistResponse(BaseModel):
+    withdrawal_whitelist_address: str
+    whitelist_unlock_at: datetime
+
+
+class WalletWithdrawRequest(BaseModel):
+    target_address: str = Field(min_length=8, max_length=255)
+    amount_usdt: StrictDecimal
+    totp_code: str | None = Field(default=None, min_length=6, max_length=6)
+
+
+class WalletWithdrawResponse(BaseModel):
+    withdrawal_id: UUID
+    status: str
+    target_address: str
+    amount_usdt: str
+    network_fee_usdt: str
+    created_at: datetime
 
 
 class TraderProfileResponse(BaseModel):
@@ -328,7 +478,8 @@ class DisputeDetailResponse(BaseModel):
     amount_usdt: str
     rate_locked: str
     qr_payload: str
-    merchant_id: UUID
+    user_id: UUID | None = None
+    merchant_id: UUID | None = None
     trader_id: UUID | None
     receipts: list[ReceiptDetailResponse]
     messages: list[DisputeMessageResponse]
@@ -393,6 +544,21 @@ class AdminMerchantUpdateRequest(BaseModel):
         default=None, ge=Decimal("0.000000"), le=Decimal("0.500000")
     )
     is_active: bool | None = None
+
+
+class AdminUserDepositRequest(BaseModel):
+    amount_usdt: StrictDecimal
+    idempotency_key: str = Field(min_length=4, max_length=128)
+
+
+class AdminUserDepositResponse(BaseModel):
+    user_id: UUID
+    amount_usdt: str
+    new_balance_usdt: str
+
+
+class WalletDepositSimulateRequest(BaseModel):
+    amount_usdt: StrictDecimal
 
 
 class AdminMerchantDepositRequest(BaseModel):

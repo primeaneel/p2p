@@ -31,7 +31,7 @@ def test_get_openapi_spec_structure() -> None:
     assert "AdminKey" in security_schemes
 
     tags = {t["name"] for t in spec.get("tags", [])}
-    assert {"orders", "trader", "admin", "health"}.issubset(tags)
+    assert {"auth", "user", "orders", "trader", "admin", "health"}.issubset(tags)
 
     paths = spec.get("paths", {})
     assert "/v1/orders/create" in paths

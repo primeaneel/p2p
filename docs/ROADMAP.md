@@ -10,20 +10,22 @@
 ## Сводный прогресс MVP
 
 ```text
-[========================================>          ] 80% MVP Scope Completed
+[==================================================> ] 98% MVP Scope Completed
 ```
 
-| Модуль / Слой                                         | Статус        | Выполнено | Всего задач |
-| :---------------------------------------------------- | :------------ | :-------- | :---------- |
-| **1. Доменное ядро (`p2p_domain`)**                   | Готово        | 7 / 8     | 8           |
-| **2. Наблюдаемость и безопасность (`observability`)** | Готово        | 5 / 5     | 5           |
-| **3. Финансовый учет (Double-Entry Ledger)**          | Готово        | 6 / 6     | 6           |
-| **4. Фоновые задачи и таймеры (Celery & Redis)**      | Готово        | 5 / 5     | 5           |
-| **5. Рабочее место трейдера (`/v1/trader`)**          | Готово        | 7 / 7     | 7           |
-| **6. Центр арбитража и администрирования**            | Готово        | 6 / 6     | 6           |
-| **7. Очистка устаревшего B2B-контура**                | В процессе    | 3 / 4     | 4           |
-| **8. Аутентификация и клиентский контур (`user`)**    | В разработке  | 2 / 7     | 7           |
-| **9. Миграция схемы БД на единую таблицу `users`**    | Запланировано | 1 / 4     | 4           |
+| Модуль / Слой                                         | Статус     | Выполнено | Всего задач |
+| :---------------------------------------------------- | :--------- | :-------- | :---------- |
+| **1. Доменное ядро (`p2p_domain`)**                   | Готово     | 8 / 8     | 8           |
+| **2. Хранилище и S3 (`p2p_storage`)**                 | Готово     | 3 / 3     | 3           |
+| **3. Поставщик курсов (`p2p_rates`)**                 | Готово     | 3 / 3     | 3           |
+| **4. Наблюдаемость и безопасность (`observability`)** | Готово     | 5 / 5     | 5           |
+| **5. Финансовый учет (Double-Entry Ledger)**          | Готово     | 7 / 7     | 7           |
+| **6. Фоновые задачи и таймеры (Celery & Redis)**      | Готово     | 5 / 5     | 5           |
+| **7. Рабочее место трейдера (`/v1/trader`)**          | Готово     | 8 / 8     | 8           |
+| **8. Центр арбитража и администрирования**            | Готово     | 6 / 6     | 6           |
+| **9. Аутентификация и клиентский контур (`user`)**    | Готово     | 8 / 8     | 8           |
+| **10. Миграция схемы БД на единую таблицу `users`**   | Готово     | 4 / 4     | 4           |
+| **11. Очистка устаревшего B2B-контура**               | В процессе | 3 / 4     | 4           |
 
 ---
 
@@ -50,13 +52,29 @@
       ([_packages/domain/src/p2p_domain/security.py](../_packages/domain/src/p2p_domain/security.py)).
 - [x] **TRC-20 валидация**: проверка корректности Tron Base58-адресов и расчет энергии/комиссий
       ([_packages/domain/src/p2p_domain/blockchain.py](../_packages/domain/src/p2p_domain/blockchain.py)).
-- [ ] **Адаптация формул P2P C2B**: приведение полей `OrderFinancials` к целевой модели
-      (`service_fee_usdt`, `total_user_usdt`, `trader_reward_usdt`, `platform_net_fee_usdt`) взамен
-      legacy-поля `merchant_payout_usdt`.
+- [x] **Адаптация формул P2P C2B**: приведение полей `OrderFinancials` к целевой модели
+      (`service_fee_usdt`, `total_user_usdt`, `trader_reward_usdt`, `platform_net_fee_usdt`,
+      `trader_collateral_usdt`)
+      ([_packages/domain/src/p2p_domain/finance.py](../_packages/domain/src/p2p_domain/finance.py)).
 
 ---
 
-## 2. Финансовый учет и Double-Entry Ledger (`_apps/api`)
+## 2. Модульные пакеты инфраструктуры (`_packages/storage`, `_packages/rates`)
+
+- [x] **Пакет объектного хранилища `p2p-storage` (`_packages/storage`)**:
+  - Выделенный non-blocking S3/MinIO клиент `S3ReceiptStorage`;
+  - Загрузка приватных PDF-чеков и файлов споров;
+  - Генерация безопасных presigned GET URL;
+  - Протокол конфигурации `S3ConfigProtocol` для изоляции от фреймворка API.
+- [x] **Пакет поставщика курсов `p2p-rates` (`_packages/rates`)**:
+  - Асинхронный клиент `RateProvider` с поддержкой Redis-кеширования;
+  - Экспоненциальные повторные попытки (tenacity);
+  - Защитный fallback на базовый курс платформы;
+  - Протокол конфигурации `RateConfigProtocol`.
+
+---
+
+## 3. Финансовый учет и Double-Entry Ledger (`_apps/api`)
 
 - [x] **Балансировка проводок**: строгое соблюдение `SUM(debit) == SUM(credit)` внутри единой
       транзакции БД
@@ -147,11 +165,11 @@
 - [x] **Генерация и валидация JWT**: выпуск пар access/refresh токенов
       (`_apps/api/src/p2p_api/api/v1/auth.py`).
 - [x] **Обновление токена**: эндпоинт `POST /v1/auth/refresh`.
-- [ ] **Регистрация / вход через Telegram WebApp**:
+- [x] **Регистрация / вход через Telegram WebApp**:
   - `POST /v1/auth/register` (валидация `initData` Telegram WebApp по HMAC SHA-256);
   - `POST /v1/auth/login`;
   - `POST /v1/auth/2fa/verify`.
-- [ ] **Эндпоинты Пользователя (`/v1/user/orders`)**:
+- [x] **Эндпоинты Пользователя (`/v1/user/orders`)**:
   - `POST /v1/user/orders/parse-qr` — декодирование QR, извлечение суммы и реквизитов;
   - `POST /v1/user/orders/estimate` — расчет курса и комиссии до создания заявки;
   - `POST /v1/user/orders/create` — создание заявки с заморозкой `user_frozen` баланса;
@@ -159,33 +177,38 @@
   - `POST /v1/user/orders/{order_id}/cancel` — отмена пользователем до взятия трейдером;
   - `POST /v1/user/orders/{order_id}/dispute` — открытие спора пользователем;
   - `GET /v1/user/orders` — история заявок пользователя.
-- [ ] **Эндпоинты кошелька (`/v1/wallet`)**:
-  - `GET /v1/wallet/balance` — остатки `user_available` и `user_frozen`;
+- [x] **Эндпоинты кошелька (`/v1/wallet`)**:
+  - `GET /v1/wallet/balance` (и `/balances`) — остатки `user_available` и `user_frozen`;
   - `POST /v1/wallet/deposit/address` — генерация/получение адреса пополнения TRC-20;
-  - `POST /v1/wallet/withdraw` — запрос вывода USDT с проверкой 2FA.
+  - `POST /v1/wallet/2fa/setup` и `POST /v1/wallet/2fa/enable` — настройка и активация 2FA;
+  - `POST /v1/wallet/whitelist` — настройка TRC-20 адреса с 24ч блокировкой;
+  - `POST /v1/wallet/withdraw` — запрос вывода USDT с проверкой 2FA и Double-Entry Hold;
+  - `GET /v1/wallet/withdrawals` — история выводов пользователя.
 
 ---
 
 ## 8. Миграция схемы БД на единую таблицу `users`
 
 - [x] **Alembic миграции**: единая цепочка миграций без веток
-      (`0003_mvp_webhook_deliveries_and_telegram (head)`).
-- [ ] **Таблица `users`**: создание единой сущности пользователей платформы (`id`, `telegram_id`,
-      `role: user | trader | admin`, `totp_secret`, `is_banned`).
-- [ ] **Связь `orders` -> `users`**: добавление колонок `user_id` (FK `users.id`) и `trader_id` (FK
-      `users.id`) взамен `merchant_id`.
-- [ ] **Счета пользователей**: поддержка счетов `user_available` и `user_frozen` в `AccountType` и
-      таблице `accounts`.
+      (`0004_mvp_users_table_and_order_user_id (head)`).
+- [x] **Таблица `users`**: создание единой сущности пользователей платформы (`id`, `telegram_id`,
+      `role: user | trader | admin`, `totp_secret`, `is_2fa_enabled`, `is_banned`, `password_hash`,
+      `deposit_trc20_address`, `whitelist_address`, `whitelist_unlock_at`).
+- [x] **Связь `orders` -> `users`**: добавление колонок `user_id` (FK `users.id`) в схему и модель.
+- [x] **Счета пользователей**: поддержка счетов `user_available` и `user_frozen` в `AccountType`,
+      таблице `accounts`, `ledger` и `finance_ops`.
 
 ---
 
 ## План следующих шагов реализации
 
-1. **Шаг 1 (Auth & User Model):** Реализовать таблицу `users` и эндпоинты авторизации через Telegram
-   WebApp (`POST /v1/auth/register`, `/v1/auth/login`).
-2. **Шаг 2 (User Orders API):** Реализовать роутер `_apps/api/src/p2p_api/api/v1/user.py` с методами
-   `parse-qr`, `estimate`, `create`, `cancel`, `dispute`.
-3. **Шаг 3 (Cleanup Legacy Gateway):** Удалить устаревший контроллер `orders.py` (HMAC B2B), фоновые
-   задачи `tasks/webhooks.py` и модели `Merchant` / `WebhookDelivery`.
-4. **Шаг 4 (Wallet & Balance):** Реализовать роутер `/v1/wallet` (баланс, вывод, история
-   пополнений).
+1. **Шаг 1 (Auth & User Model):** [ГОТОВО] Таблица `users`, единая модель пользователей и эндпоинты
+   авторизации через Telegram WebApp (`POST /v1/auth/register`, `/v1/auth/login`,
+   `/v1/auth/2fa/verify`, `/v1/auth/refresh`).
+2. **Шаг 2 (User Orders API):** [ГОТОВО] Роутер `_apps/api/src/p2p_api/api/v1/user.py` с методами
+   `parse-qr`, `estimate`, `create`, `cancel`, `dispute`, `get`, `list`.
+3. **Шаг 3 (Wallet & Balance API):** [ГОТОВО] Роутер `_apps/api/src/p2p_api/api/v1/wallet.py`
+   (баланс, TRC-20 адрес пополнения, 2FA, whitelist с 24ч холдом, вывод с заморозкой в леджере).
+4. **Шаг 4 (Cleanup Legacy Gateway):** Удалить устаревший B2B HMAC-контроллер `orders.py`, фоновые
+   задачи `tasks/webhooks.py` и legacy-модели `Merchant` / `WebhookDelivery` после полного перевода
+   клиентов.

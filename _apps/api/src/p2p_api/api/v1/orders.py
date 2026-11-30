@@ -62,13 +62,13 @@ async def create_merchant_order(
 
     if not created:
         response.status_code = status.HTTP_200_OK
-    else:
+    elif order.webhook_url:
         enqueue_order_webhook(
             webhook_url=order.webhook_url,
             merchant_id=str(auth.merchant.id),
             merchant_secret=auth.merchant.api_secret,
             order_id=str(order.id),
-            merchant_order_id=order.merchant_order_id,
+            merchant_order_id=order.merchant_order_id or "",
             status=order.status,
             amount_rub=f"{order.amount_rub:.2f}",
             amount_usdt=f"{order.amount_usdt:.6f}",
@@ -77,7 +77,7 @@ async def create_merchant_order(
 
     return CreateOrderResponse(
         order_id=order.id,
-        merchant_order_id=order.merchant_order_id,
+        merchant_order_id=order.merchant_order_id or "",
         status=order.status,
         amount_rub=f"{order.amount_rub:.2f}",
         amount_usdt=f"{order.amount_usdt:.6f}",
@@ -102,7 +102,7 @@ async def get_order_status(
     )
     return OrderStatusResponse(
         order_id=order.id,
-        merchant_order_id=order.merchant_order_id,
+        merchant_order_id=order.merchant_order_id or "",
         status=order.status,
         amount_rub=f"{order.amount_rub:.2f}",
         amount_usdt=f"{order.amount_usdt:.6f}",
@@ -142,13 +142,13 @@ async def create_order_dispute(
 
     if not created:
         response.status_code = status.HTTP_200_OK
-    else:
+    elif order.webhook_url:
         enqueue_order_webhook(
             webhook_url=order.webhook_url,
             merchant_id=str(auth.merchant.id),
             merchant_secret=auth.merchant.api_secret,
             order_id=str(order.id),
-            merchant_order_id=order.merchant_order_id,
+            merchant_order_id=order.merchant_order_id or "",
             status=order.status,
             amount_rub=f"{order.amount_rub:.2f}",
             amount_usdt=f"{order.amount_usdt:.6f}",

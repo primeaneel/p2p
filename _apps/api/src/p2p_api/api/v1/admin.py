@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
-from p2p_domain.enums import OwnerType
+from p2p_domain.enums import AccountType, OwnerType
 
 from p2p_api.api.deps import AuthAdminDep, DbSessionDep, RedisDep, SettingsDep
 from p2p_api.api.schemas import (
@@ -20,6 +20,8 @@ from p2p_api.api.schemas import (
     AdminTraderCreateRequest,
     AdminTraderDetailResponse,
     AdminTraderResponse,
+    AdminUserDepositRequest,
+    AdminUserDepositResponse,
     AuditLogResponse,
     DisputeDetailResponse,
     DisputeMessageResponse,
@@ -153,6 +155,29 @@ async def credit_trader_deposit(
     )
 
 
+@router.post("/users/{user_id}/deposit", response_model=AdminUserDepositResponse)
+async def credit_user_deposit(
+    user_id: UUID,
+    payload: AdminUserDepositRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+) -> AdminUserDepositResponse:
+    """Credit USDT deposit directly to user's available balance via double-entry ledger."""
+    balance = await deposit_owner_usdt(
+        session,
+        owner_type=OwnerType.USER,
+        owner_id=user_id,
+        amount_usdt=payload.amount_usdt,
+        account_type=AccountType.USER_AVAILABLE,
+        idempotency_key=payload.idempotency_key,
+    )
+    return AdminUserDepositResponse(
+        user_id=user_id,
+        amount_usdt=f"{payload.amount_usdt:.6f}",
+        new_balance_usdt=f"{balance:.6f}",
+    )
+
+
 @router.get("/disputes", response_model=list[DisputeSummaryResponse])
 async def get_disputes_queue(
     _admin: AuthAdminDep,
@@ -203,6 +228,7 @@ async def read_dispute_split_screen(
         amount_usdt=f"{details.order.amount_usdt:.6f}",
         rate_locked=f"{details.order.rate_locked:.6f}",
         qr_payload=details.order.qr_payload,
+        user_id=details.order.user_id,
         merchant_id=details.order.merchant_id,
         trader_id=details.order.trader_id,
         receipts=[

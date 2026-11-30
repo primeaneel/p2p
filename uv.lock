@@ -8,6 +8,8 @@ members = [
     "p2p",
     "p2p-domain",
     "p2p-observability",
+    "p2p-rates",
+    "p2p-storage",
 ]
 
 [[package]]
@@ -200,6 +202,8 @@ dependencies = [
     { name = "orjson" },
     { name = "p2p-domain" },
     { name = "p2p-observability" },
+    { name = "p2p-rates" },
+    { name = "p2p-storage" },
     { name = "pwdlib", extra = ["argon2"] },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -239,6 +243,8 @@ requires-dist = [
     { name = "orjson", specifier = ">=3.10.0" },
     { name = "p2p-domain", editable = "_packages/domain" },
     { name = "p2p-observability", editable = "_packages/observability" },
+    { name = "p2p-rates", editable = "_packages/rates" },
+    { name = "p2p-storage", editable = "_packages/storage" },
     { name = "pwdlib", extras = ["argon2"], specifier = ">=0.2.1" },
     { name = "pydantic", specifier = ">=2.10.0" },
     { name = "pydantic-settings", specifier = ">=2.7.0" },
@@ -1714,6 +1720,36 @@ requires-dist = [
     { name = "opentelemetry-instrumentation-sqlalchemy", specifier = ">=0.51b0" },
     { name = "opentelemetry-sdk", specifier = ">=1.30.0" },
 ]
+
+[[package]]
+name = "p2p-rates"
+version = "0.0.0"
+source = { editable = "_packages/rates" }
+dependencies = [
+    { name = "httpx" },
+    { name = "p2p-domain" },
+    { name = "redis" },
+    { name = "tenacity" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.0" },
+    { name = "p2p-domain", editable = "_packages/domain" },
+    { name = "redis", specifier = ">=5.2.0" },
+    { name = "tenacity", specifier = ">=9.0.0" },
+]
+
+[[package]]
+name = "p2p-storage"
+version = "0.0.0"
+source = { editable = "_packages/storage" }
+dependencies = [
+    { name = "boto3" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "boto3", specifier = ">=1.36.0" }]
 
 [[package]]
 name = "packaging"
