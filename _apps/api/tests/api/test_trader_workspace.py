@@ -31,7 +31,7 @@ def test_trader_bank_shift_and_telegram_setup(test_env: TestEnv) -> None:
     test_env.sync_session.add(trader)
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -100,7 +100,7 @@ def test_trader_order_execution_and_settlement(test_env: TestEnv) -> None:
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     dep_resp = test_env.client.post(
@@ -218,7 +218,7 @@ def test_trader_cancel_reroute_and_hourly_limit(test_env: TestEnv) -> None:
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -288,7 +288,7 @@ def test_trader_shift_requires_active_bank_and_min_balance(
     test_env.sync_session.commit()
 
     headers = {"X-Trader-Key": trader.api_key}
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
 
     fail_bal = test_env.client.post(
         "/v1/trader/shift",
@@ -364,7 +364,7 @@ def test_bank_limits_enforcement_and_dispute_failed_reversal(
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -493,7 +493,7 @@ def test_trader_order_details_and_deeplink(test_env: TestEnv) -> None:
     test_env.sync_session.add_all([merchant, trader, other_trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
     other_headers = {"X-Trader-Key": other_trader.api_key}
 
@@ -579,7 +579,7 @@ def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
     test_env.sync_session.add(trader)
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     dep_resp = test_env.client.post(
@@ -702,7 +702,7 @@ def test_trader_dispute_on_expired_order(test_env: TestEnv) -> None:
     test_env.sync_session.add(trader)
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(

@@ -195,3 +195,43 @@ def validate_telegram_webapp_data(
         except Exception:
             user_info = {}
     return True, user_info
+
+
+def validate_telegram_oauth_data(
+    data: dict[str, Any],
+    bot_token: str,
+    *,
+    max_age_seconds: int = 86400,
+) -> tuple[bool, dict[str, Any]]:
+    """Validate Telegram Login Widget OAuth data using SHA-256 bot_token HMAC signature."""
+    if not bot_token or not data or "hash" not in data:
+        return False, {}
+
+    received_hash = str(data["hash"]).strip().lower()
+    check_pairs: list[str] = []
+    user_info: dict[str, Any] = {}
+
+    for k, v in sorted(data.items()):
+        if k == "hash" or v is None:
+            continue
+        check_pairs.append(f"{k}={v}")
+        user_info[k] = v
+
+    data_check_string = "\n".join(check_pairs)
+    secret_key = hashlib.sha256(bot_token.encode("utf-8")).digest()
+    expected_hash = hmac.new(
+        secret_key, data_check_string.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+
+    if not hmac.compare_digest(expected_hash, received_hash):
+        return False, {}
+
+    if max_age_seconds is not None and "auth_date" in user_info:
+        try:
+            auth_timestamp = int(user_info["auth_date"])
+            if abs(time.time() - auth_timestamp) > max_age_seconds:
+                return False, {}
+        except ValueError, TypeError:
+            return False, {}
+
+    return True, user_info

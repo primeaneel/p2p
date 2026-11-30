@@ -66,7 +66,18 @@ class AuthRegisterRequest(BaseModel):
 class AuthLoginRequest(BaseModel):
     init_data: str | None = None
     telegram_id: int | None = None
+    username: str | None = None
     password: str | None = None
+
+
+class TelegramOAuthRequest(BaseModel):
+    id: int
+    first_name: str | None = None
+    last_name: str | None = None
+    username: str | None = None
+    photo_url: str | None = None
+    auth_date: int
+    hash: str
 
 
 class Verify2FARequest(BaseModel):

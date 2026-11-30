@@ -270,7 +270,7 @@ async def test_user_order_limits_maintenance_and_pool_masking(
     assert low_resp.status_code == 422
     assert low_resp.json()["error"]["code"] == "ORDER_AMOUNT_OUT_OF_LIMITS"
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     test_env.client.post(
         "/v1/admin/maintenance", headers=admin_headers, json={"enabled": True}
     )
@@ -528,3 +528,101 @@ async def test_v1_canonical_orders_flow(test_env: TestEnv) -> None:
     assert cancel_resp.status_code == 200
     assert cancel_resp.json()["status"] == OrderStatus.CANCELED.value
     assert_ledger_zero_sum(test_env.sync_session)
+
+
+def test_telegram_oauth_login_and_callback(test_env: TestEnv) -> None:
+    """Verify Telegram OAuth authentication via POST endpoint and GET callback."""
+    import hashlib
+    import hmac
+    import time
+
+    bot_token = test_env.settings.telegram_bot_token or "test_bot_token_123"
+    test_env.settings.telegram_bot_token = bot_token
+
+    auth_ts = int(time.time())
+    tg_id = 777888999
+    payload = {
+        "id": tg_id,
+        "first_name": "OAuthUser",
+        "username": "oauth_user",
+        "auth_date": auth_ts,
+    }
+    check_str = "\n".join(f"{k}={v}" for k, v in sorted(payload.items()))
+    secret_key = hashlib.sha256(bot_token.encode("utf-8")).digest()
+    sig = hmac.new(secret_key, check_str.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    # 1. POST /v1/auth/telegram/oauth
+    post_resp = test_env.client.post(
+        "/v1/auth/telegram/oauth",
+        json={**payload, "hash": sig},
+    )
+    assert post_resp.status_code == 200
+    data = post_resp.json()
+    assert "access_token" in data
+    assert data["user"]["telegram_id"] == tg_id
+    assert data["user"]["telegram_username"] == "oauth_user"
+    assert data["user"]["role"] == "user"
+
+    # 2. GET /v1/auth/telegram/callback (OAuth redirect)
+    cb_resp = test_env.client.get(
+        f"/v1/auth/telegram/callback?id={tg_id}&auth_date={auth_ts}&hash={sig}&username=oauth_user&first_name=OAuthUser"
+    )
+    assert cb_resp.status_code == 200
+    assert cb_resp.json()["user"]["telegram_id"] == tg_id
+
+    # 3. Bad signature -> 401
+    bad_resp = test_env.client.post(
+        "/v1/auth/telegram/oauth",
+        json={**payload, "hash": "invalid_hash_value"},
+    )
+    assert bad_resp.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_admin_startup_credentials_generation_and_login(
+    test_env: TestEnv,
+) -> None:
+    """Verify dynamic startup admin credentials generation, password login, and admin access."""
+    from p2p_api.services.admin import generate_startup_admin_credentials
+
+    creds = await generate_startup_admin_credentials(
+        test_env.async_session,
+        test_env.settings,
+        admin_username="superadmin",
+    )
+    assert creds.username == "superadmin"
+    assert len(creds.password) >= 16
+    assert creds.token
+
+    # Direct token works
+    direct_headers = {"Authorization": f"Bearer {creds.token}"}
+    maint_resp = test_env.client.get("/v1/admin/reports/pnl", headers=direct_headers)
+    assert maint_resp.status_code == 200
+
+    # Password login works via /v1/auth/login
+    login_resp = test_env.client.post(
+        "/v1/auth/login",
+        json={"username": "superadmin", "password": creds.password},
+    )
+    assert login_resp.status_code == 200
+    access_token = login_resp.json()["access_token"]
+    assert login_resp.json()["user"]["role"] == "admin"
+
+    bearer_headers = {"Authorization": f"Bearer {access_token}"}
+    pnl_resp = test_env.client.get("/v1/admin/reports/pnl", headers=bearer_headers)
+    assert pnl_resp.status_code == 200
+
+
+def test_admin_auth_forbidden_for_regular_user(test_env: TestEnv) -> None:
+    """Verify regular user token is rejected from admin endpoints with 403 Forbidden."""
+    reg = test_env.client.post(
+        "/v1/auth/register",
+        json={"telegram_id": 999111222, "password": "UserPass123!"},
+    )
+    assert reg.status_code == 201
+    user_token = reg.json()["access_token"]
+
+    user_headers = {"Authorization": f"Bearer {user_token}"}
+    resp = test_env.client.get("/v1/admin/reports/pnl", headers=user_headers)
+    assert resp.status_code == 403
+    assert resp.json()["error"]["code"] == "FORBIDDEN"

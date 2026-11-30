@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
+import logging
+import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from p2p_domain.enums import UserRole
 from p2p_domain.exceptions import InvalidPayloadError, ResourceNotFoundError
 from p2p_domain.finance import ZERO_USDT, quantize_rub, quantize_usdt
-from p2p_domain.security import generate_api_key, generate_api_secret
+from p2p_domain.security import (
+    create_jwt_token,
+    generate_api_key,
+    generate_api_secret,
+    hash_password,
+)
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +38,7 @@ from p2p_api.db.models import (
     ReceiptVerificationStatus,
     Trader,
     TraderBankAccount,
+    User,
     WebhookDelivery,
     Withdrawal,
     WithdrawalStatus,
@@ -39,6 +48,73 @@ from p2p_api.services.audit import record_audit_log
 from p2p_api.services.ledger import get_or_create_account
 from p2p_api.services.storage import S3ReceiptStorage
 from p2p_api.services.trader import get_trader_balances
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class AdminStartupCredentials:
+    username: str
+    password: str
+    token: str
+    user_id: UUID
+
+
+async def generate_startup_admin_credentials(
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    admin_username: str = "admin",
+) -> AdminStartupCredentials:
+    """Ensure an admin user exists on startup and generate high-entropy credentials."""
+    stmt = (
+        select(User)
+        .where(
+            (User.telegram_username == admin_username)
+            | (User.role == UserRole.ADMIN.value)
+        )
+        .limit(1)
+    )
+    admin_user = (await session.execute(stmt)).scalar_one_or_none()
+
+    raw_password = secrets.token_urlsafe(16)
+    hashed_pwd = hash_password(raw_password)
+
+    if admin_user is None:
+        admin_user = User(
+            telegram_username=admin_username,
+            role=UserRole.ADMIN.value,
+            password_hash=hashed_pwd,
+            is_banned=False,
+        )
+        session.add(admin_user)
+    else:
+        admin_user.telegram_username = admin_username
+        admin_user.role = UserRole.ADMIN.value
+        admin_user.password_hash = hashed_pwd
+        admin_user.is_banned = False
+
+    await session.commit()
+    await session.refresh(admin_user)
+
+    admin_token = create_jwt_token(
+        {"sub": str(admin_user.id), "role": UserRole.ADMIN.value, "type": "access"},
+        settings.jwt_secret_key,
+        expires_in_seconds=settings.jwt_access_token_expires_seconds,
+    )
+
+    logger.info(
+        "Admin credentials generated on application startup: username=%s password=%s",
+        admin_username,
+        raw_password,
+    )
+
+    return AdminStartupCredentials(
+        username=admin_username,
+        password=raw_password,
+        token=admin_token,
+        user_id=admin_user.id,
+    )
 
 
 @dataclass(frozen=True, slots=True)

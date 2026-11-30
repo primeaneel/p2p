@@ -6,11 +6,13 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Header, status
+from p2p_domain.enums import UserRole
 from p2p_domain.exceptions import ConflictError, InvalidPayloadError, UnauthorizedError
 from p2p_domain.security import (
     create_jwt_token,
     decode_jwt_token,
     hash_password,
+    validate_telegram_oauth_data,
     validate_telegram_webapp_data,
     verify_password,
     verify_totp,
@@ -21,6 +23,7 @@ from p2p_api.api.deps import AuthUserDep, DbSessionDep, SettingsDep
 from p2p_api.api.schemas import (
     AuthLoginRequest,
     AuthRegisterRequest,
+    TelegramOAuthRequest,
     TokenRequest,
     TokenResponse,
     UserResponse,
@@ -123,8 +126,9 @@ async def login_user(
     session: DbSessionDep,
     settings: SettingsDep,
 ) -> TokenResponse:
-    """Authenticate an existing user via Telegram WebApp initData or telegram_id."""
+    """Authenticate an existing user via Telegram WebApp initData, telegram_id, or username/password."""
     telegram_id: int | None = body.telegram_id
+    username: str | None = body.username
 
     if body.init_data:
         bot_token = settings.telegram_bot_token or ""
@@ -134,10 +138,15 @@ async def login_user(
         if tg_user:
             telegram_id = tg_user.get("id")
 
-    if telegram_id is None:
-        raise InvalidPayloadError("telegram_id or init_data is required")
+    if telegram_id is None and not username:
+        raise InvalidPayloadError("telegram_id, username, or init_data is required")
 
-    stmt = select(User).where(User.telegram_id == telegram_id)
+    stmt = select(User)
+    if telegram_id is not None:
+        stmt = stmt.where(User.telegram_id == telegram_id)
+    else:
+        stmt = stmt.where(User.telegram_username == username)
+
     user = (await session.execute(stmt)).scalar_one_or_none()
     if user is None:
         raise UnauthorizedError("User not registered")
@@ -145,14 +154,80 @@ async def login_user(
     if user.is_banned:
         raise UnauthorizedError("User is banned")
 
-    if (
-        user.password_hash
-        and body.password
-        and not verify_password(body.password, user.password_hash)
+    if user.password_hash and (
+        not body.password or not verify_password(body.password, user.password_hash)
     ):
         raise UnauthorizedError("Invalid password")
 
     return await _issue_tokens(str(user.id), user.role, settings=settings, user=user)
+
+
+@router.post("/telegram/oauth", response_model=TokenResponse)
+async def telegram_oauth_login(
+    body: TelegramOAuthRequest,
+    session: DbSessionDep,
+    settings: SettingsDep,
+) -> TokenResponse:
+    """Authenticate or register a user via Telegram Login Widget (OAuth)."""
+    bot_token = settings.telegram_bot_token or ""
+    data = body.model_dump()
+    valid, _ = validate_telegram_oauth_data(data, bot_token)
+    if not valid and bot_token:
+        raise UnauthorizedError("Invalid Telegram OAuth signature")
+
+    telegram_id = body.id
+    stmt = select(User).where(User.telegram_id == telegram_id)
+    user = (await session.execute(stmt)).scalar_one_or_none()
+
+    if user is None:
+        user = User(
+            telegram_id=telegram_id,
+            telegram_username=body.username,
+            role=UserRole.USER.value,
+        )
+        session.add(user)
+        await session.commit()
+        await session.refresh(user)
+    else:
+        if user.is_banned:
+            raise UnauthorizedError("User is banned")
+        if body.username and user.telegram_username != body.username:
+            user.telegram_username = body.username
+            await session.commit()
+            await session.refresh(user)
+
+    return await _issue_tokens(str(user.id), user.role, settings=settings, user=user)
+
+
+@router.get("/telegram/callback", response_model=TokenResponse)
+async def telegram_oauth_callback(
+    id: int,
+    auth_date: int,
+    hash: str,
+    session: DbSessionDep,
+    settings: SettingsDep,
+    first_name: str | None = None,
+    last_name: str | None = None,
+    username: str | None = None,
+    photo_url: str | None = None,
+) -> TokenResponse:
+    """Handle Telegram Login Widget OAuth redirect callback."""
+    payload: dict[str, Any] = {
+        "id": id,
+        "auth_date": auth_date,
+        "hash": hash,
+    }
+    if first_name is not None:
+        payload["first_name"] = first_name
+    if last_name is not None:
+        payload["last_name"] = last_name
+    if username is not None:
+        payload["username"] = username
+    if photo_url is not None:
+        payload["photo_url"] = photo_url
+
+    req = TelegramOAuthRequest(**payload)
+    return await telegram_oauth_login(req, session=session, settings=settings)
 
 
 @router.post("/2fa/verify", response_model=Verify2FAResponse)

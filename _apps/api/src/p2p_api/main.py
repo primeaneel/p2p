@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from uuid import uuid4
@@ -34,12 +35,15 @@ from p2p_api.api.v1.user import (
 from p2p_api.api.v1.wallet import router as wallet_router
 from p2p_api.core.config import Settings, get_settings
 from p2p_api.db.redis import get_redis_client
-from p2p_api.db.session import get_engine
+from p2p_api.db.session import get_engine, get_session_factory
+from p2p_api.services.admin import generate_startup_admin_credentials
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    """Manage startup telemetry, Bybit rate streamer, and graceful shutdown."""
+    """Manage startup telemetry, Bybit rate streamer, admin initialization, and graceful shutdown."""
     cfg: Settings = app.state.settings
     if cfg.otel_enabled:
         configure_telemetry(
@@ -50,6 +54,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             otel_enabled=cfg.otel_enabled,
         )
         instrument_fastapi_and_db(app, get_engine())
+
+    try:
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            admin_creds = await generate_startup_admin_credentials(session, cfg)
+            app.state.admin_credentials = admin_creds
+    except Exception as exc:
+        logger.warning("Could not generate admin credentials on startup: %s", exc)
 
     bybit_streamer: BybitRateStreamer | None = None
     redis_client = get_redis_client()
@@ -79,7 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="P2P Processing Platform API",
-        version="0.1.0",
+        version="0.0.0",
         docs_url="/docs",
         redoc_url="/redoc",
         default_response_class=JSONResponse,

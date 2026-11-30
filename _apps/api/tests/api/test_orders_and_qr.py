@@ -144,7 +144,7 @@ def test_order_pool_listing_for_trader(test_env: TestEnv) -> None:
 
     dep_resp = test_env.client.post(
         f"/v1/admin/traders/{trader.id}/deposit",
-        headers={"X-Admin-Key": test_env.settings.admin_api_key},
+        headers=test_env.admin_headers,
         json={
             "amount_usdt": "200.000000",
             "account_type": "trader_available",

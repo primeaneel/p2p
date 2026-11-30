@@ -169,10 +169,18 @@
 - [x] **Генерация и валидация JWT**: выпуск пар access/refresh токенов
       (`_apps/api/src/p2p_api/api/v1/auth.py`).
 - [x] **Обновление токена**: эндпоинт `POST /v1/auth/refresh`.
-- [x] **Регистрация / вход через Telegram WebApp**:
+- [x] **Регистрация / вход через Telegram WebApp и OAuth (Login Widget)**:
   - `POST /v1/auth/register` (валидация `initData` Telegram WebApp по HMAC SHA-256);
-  - `POST /v1/auth/login`;
+  - `POST /v1/auth/login` (вход по `telegram_id` или `username` + пароль, включая учетные данные
+    админа);
+  - `POST /v1/auth/telegram/oauth` (валидация данных Telegram Login Widget по HMAC SHA-256);
+  - `GET /v1/auth/telegram/callback` (OAuth-редирект с query-параметрами);
   - `POST /v1/auth/2fa/verify`.
+- [x] **Динамическая генерация учетных данных админа**:
+  - Удален статичный `admin_api_key`;
+  - Автоматическая генерация учетной записи администратора (`username`, стойкий пароль, стартовый
+    токен) в `lifespan` при старте приложения;
+  - Доступ ко всем `/v1/admin/*` эндпоинтам через `Authorization: Bearer <admin_token>`.
 - [x] **Эндпоинты Пользователя (`/v1/user/orders`)**:
   - `POST /v1/user/orders/parse-qr` — декодирование QR, извлечение суммы и реквизитов;
   - `POST /v1/user/orders/estimate` — расчет курса и комиссии до создания заявки;

@@ -48,7 +48,7 @@ async def test_dispute_split_screen_chat_and_penalty_verdict(
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -186,7 +186,7 @@ def test_admin_maintenance_fee_rate_and_tier_limits(test_env: TestEnv) -> None:
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     fee_resp = test_env.client.patch(
@@ -283,7 +283,7 @@ def test_merchant_open_dispute_endpoint_notifies_trader(
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -345,7 +345,7 @@ def test_merchant_open_dispute_endpoint_notifies_trader(
 
 @pytest.mark.anyio
 async def test_admin_audit_logs_sanitization(test_env: TestEnv) -> None:
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
 
     await record_audit_log(
         test_env.async_session,
@@ -397,7 +397,7 @@ async def test_resolve_dispute_on_already_paid_order(test_env: TestEnv) -> None:
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -530,7 +530,7 @@ def test_admin_withdrawals_management_flow(test_env: TestEnv) -> None:
     test_env.sync_session.add(trader)
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -663,7 +663,7 @@ def test_admin_orders_lookup_and_registry(test_env: TestEnv) -> None:
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -746,7 +746,7 @@ def test_admin_orders_lookup_and_registry(test_env: TestEnv) -> None:
 
 def test_admin_merchants_management_flow(test_env: TestEnv) -> None:
     """Verify admin merchant onboarding, registry listing, detail lookup, fee updating, direct ledger deposit, and audit logging."""
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
 
     create_resp = test_env.client.post(
         "/v1/admin/merchants",
@@ -825,7 +825,7 @@ def test_admin_merchants_management_flow(test_env: TestEnv) -> None:
 
 def test_admin_traders_management_flow(test_env: TestEnv) -> None:
     """Verify admin trader registration, listing, detail lookup, ban/unban lifecycle, and 404 handling."""
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
 
     create_resp = test_env.client.post(
         "/v1/admin/traders",
@@ -898,7 +898,7 @@ def test_admin_traders_management_flow(test_env: TestEnv) -> None:
 
 
 def test_admin_platform_settings_get_and_patch(test_env: TestEnv) -> None:
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
 
     resp = test_env.client.get("/v1/admin/settings", headers=admin_headers)
     assert resp.status_code == 200

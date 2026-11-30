@@ -21,9 +21,11 @@ from p2p_api.db.models import (
     LedgerEntry,
     Order,
     OrderStatus,
+    User,
+    UserRole,
 )
 from p2p_api.main import create_app
-from p2p_domain.security import compute_hmac_sha256
+from p2p_domain.security import compute_hmac_sha256, create_jwt_token
 from pytest_mock import MockerFixture
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -91,6 +93,12 @@ class TestEnv:
     settings: Settings
     webhooks_sent: list[dict[str, Any]]
     telegram_alerts_sent: list[dict[str, Any]]
+    admin_user: User | None = None
+    admin_token: str = ""
+
+    @property
+    def admin_headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.admin_token}"}
 
 
 def make_fake_redis(mocker: MockerFixture) -> fakeredis.FakeAsyncRedis:
@@ -255,9 +263,20 @@ def test_env(mocker: MockerFixture) -> TestEnv:
 
     settings = Settings(
         otel_enabled=False,
-        admin_api_key="adm_test_secret",
         default_exchange_rate=Decimal("90.000000"),
         default_platform_spread=Decimal("2.500000"),
+    )
+    admin_user = User(
+        id=uuid4(),
+        telegram_username="admin",
+        role=UserRole.ADMIN.value,
+        is_banned=False,
+    )
+    sync_session.add(admin_user)
+    sync_session.commit()
+    admin_token = create_jwt_token(
+        {"sub": str(admin_user.id), "role": UserRole.ADMIN.value, "type": "access"},
+        settings.jwt_secret_key,
     )
     app = create_app(settings)
 
@@ -352,4 +371,6 @@ def test_env(mocker: MockerFixture) -> TestEnv:
         settings=settings,
         webhooks_sent=webhooks_sent,
         telegram_alerts_sent=telegram_alerts_sent,
+        admin_user=admin_user,
+        admin_token=admin_token,
     )

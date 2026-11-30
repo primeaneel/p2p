@@ -21,7 +21,6 @@ class Settings(BaseSettings):
     environment: str = "local"
     debug: bool = False
     log_level: str = "INFO"
-    admin_api_key: str = "adm_dev_secret_change_me"
 
     database_url: str = "postgresql+asyncpg://p2p:p2p@localhost:5432/p2p"
     db_pool_size: int = 10
@@ -38,7 +37,7 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str = "http://localhost:4317"
 
     order_ttl_seconds: int = 600
-    qr_min_remaining_ttl_seconds: int = 120
+    qr_min_remaining_ttl_seconds: int = 90
     awaiting_receipt_buffer_seconds: int = 300
     on_hold_timeout_seconds: int = 3600
     trader_max_cancels_per_hour: int = 3
@@ -50,7 +49,7 @@ class Settings(BaseSettings):
     default_exchange_rate: Decimal = Field(default=Decimal("90.000000"))
     default_platform_spread: Decimal = Field(default=Decimal("2.500000"))
 
-    bybit_ws_enabled: bool = False
+    bybit_ws_enabled: bool = True
     bybit_ws_url: str = "wss://stream.bybit.com/v5/public/spot"
     bybit_ws_symbol: str = "USDTRUB"
     bybit_ws_ping_interval_seconds: float = 20.0
@@ -80,6 +79,7 @@ class Settings(BaseSettings):
     telegram_api_url: str = "http://localhost:8088/v1/telegram"
 
     webhook_timeout_seconds: float = 5.0
+
     s3_endpoint_url: str = "http://localhost:9000"
     s3_public_endpoint_url: str | None = None
     s3_access_key: str = "minioadmin"
