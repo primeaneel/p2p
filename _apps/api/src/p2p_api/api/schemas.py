@@ -605,3 +605,33 @@ class AdminTraderDetailResponse(BaseModel):
     insurance_usdt: str
     bank_account: TraderBankProfileResponse | None = None
     created_at: datetime
+
+
+class AdminSettingsUpdateRequest(BaseModel):
+    spread_platform: Decimal | None = Field(
+        default=None, ge=Decimal("0.000000"), le=Decimal("50.000000")
+    )
+    service_fee_rate: Decimal | None = Field(
+        default=None, ge=Decimal("0.000000"), le=Decimal("0.500000")
+    )
+    trader_reward_rate: Decimal | None = Field(
+        default=None, ge=Decimal("0.000000"), le=Decimal("0.500000")
+    )
+    min_order_rub: Decimal | None = Field(
+        default=None, ge=Decimal("10.00"), le=Decimal("1000000.00")
+    )
+    max_order_rub: Decimal | None = Field(
+        default=None, ge=Decimal("10.00"), le=Decimal("10000000.00")
+    )
+
+
+class AdminSettingsResponse(BaseModel):
+    spread_platform: str
+    service_fee_rate: str
+    trader_reward_rate: str
+    min_order_rub: str
+    max_order_rub: str
+    min_withdrawal_usdt: str
+    network_fee_usdt: str
+    trader_min_available_usdt: str
+    updated_at: datetime

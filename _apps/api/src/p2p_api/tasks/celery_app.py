@@ -50,6 +50,7 @@ celery_app = Celery(
         "p2p_api.tasks.timers",
         "p2p_api.tasks.maintenance",
         "p2p_api.tasks.notifications",
+        "p2p_api.tasks.blockchain",
     ],
 )
 
@@ -67,8 +68,13 @@ celery_app.conf.update(
         "p2p_api.tasks.notifications.*": {"queue": "notifications"},
         "p2p_api.tasks.timers.*": {"queue": "timers"},
         "p2p_api.tasks.maintenance.*": {"queue": "maintenance"},
+        "p2p_api.tasks.blockchain.*": {"queue": "blockchain"},
     },
     beat_schedule={
+        "poll-trc20-deposits-every-15s": {
+            "task": "p2p_api.tasks.blockchain.poll_trc20_deposits_task",
+            "schedule": 15.0,
+        },
         "process-order-timers-every-15s": {
             "task": "p2p_api.tasks.timers.process_order_timers",
             "schedule": 15.0,

@@ -17,6 +17,8 @@ from p2p_api.api.schemas import (
     AdminMerchantResponse,
     AdminMerchantUpdateRequest,
     AdminOrderDetailResponse,
+    AdminSettingsResponse,
+    AdminSettingsUpdateRequest,
     AdminTraderCreateRequest,
     AdminTraderDetailResponse,
     AdminTraderResponse,
@@ -60,6 +62,7 @@ from p2p_api.services.admin import (
     get_admin_trader,
     get_dispute_details,
     get_platform_pnl_report,
+    get_platform_settings,
     list_admin_orders,
     list_audit_logs,
     list_disputes,
@@ -68,6 +71,7 @@ from p2p_api.services.admin import (
     set_maintenance_mode,
     update_merchant_fee_rate,
     update_merchant_status,
+    update_platform_settings,
     update_trader_ban_status,
 )
 from p2p_api.services.finance_ops import (
@@ -111,6 +115,35 @@ async def toggle_maintenance_status(
         enabled=payload.enabled,
     )
     return MaintenanceModeResponse(maintenance_mode=enabled)
+
+
+@router.get("/settings", response_model=AdminSettingsResponse)
+async def get_settings_endpoint(
+    _admin: AuthAdminDep,
+    settings: SettingsDep,
+    redis_client: RedisDep,
+) -> AdminSettingsResponse:
+    """Read global platform parameters and financial tariffs."""
+    data = await get_platform_settings(settings, redis_client)
+    return AdminSettingsResponse(**data)
+
+
+@router.patch("/settings", response_model=AdminSettingsResponse)
+async def patch_settings_endpoint(
+    payload: AdminSettingsUpdateRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+    redis_client: RedisDep,
+) -> AdminSettingsResponse:
+    """Update global platform parameters (spread, fees, order limits) with audit logging."""
+    data = await update_platform_settings(
+        session,
+        settings=settings,
+        redis_client=redis_client,
+        payload=payload,
+    )
+    return AdminSettingsResponse(**data)
 
 
 @router.patch("/merchants/{merchant_id}/fee-rate")

@@ -39,12 +39,9 @@ def test_order_creation_and_rate_lock(test_env: TestEnv) -> None:
     assert data["merchant_order_id"] == "ord-001"
     assert data["status"] == "created"
     assert "order_id" in data
-    # Rate lock: default_exchange_rate (90) + default_platform_spread (2.5) = 92.5
     assert Decimal(data["rate_locked"]) == Decimal("92.500000")
-    # 9250 RUB / 92.5 = 100 USDT
     assert Decimal(data["amount_usdt"]) == Decimal("100.000000")
 
-    # Initial webhook is dispatched
     assert any(
         w.get("merchant_order_id") == "ord-001" and w.get("status") == "created"
         for w in test_env.webhooks_sent
@@ -72,7 +69,6 @@ def test_order_creation_signature_validation(test_env: TestEnv) -> None:
         }
     ).encode("utf-8")
 
-    # Tampered signature
     headers = {
         "X-Api-Key": merchant.api_key,
         "X-Signature": "invalid_signature_hash_1234567890",
@@ -110,7 +106,6 @@ def test_order_creation_duplicate_qr_conflict(test_env: TestEnv) -> None:
     )
     assert resp1.status_code == 201
 
-    # Second order with identical active QR payload must be rejected
     body2 = json.dumps(
         {
             "merchant_order_id": "ord-dup-2",
@@ -147,7 +142,6 @@ def test_order_pool_listing_for_trader(test_env: TestEnv) -> None:
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    # Deposit available balance for trader
     dep_resp = test_env.client.post(
         f"/v1/admin/traders/{trader.id}/deposit",
         headers={"X-Admin-Key": test_env.settings.admin_api_key},
@@ -161,7 +155,6 @@ def test_order_pool_listing_for_trader(test_env: TestEnv) -> None:
 
     trader_headers = {"X-Trader-Key": trader.api_key}
 
-    # Setup bank and online shift
     test_env.client.post(
         "/v1/trader/banks",
         headers=trader_headers,
@@ -181,7 +174,6 @@ def test_order_pool_listing_for_trader(test_env: TestEnv) -> None:
         },
     )
 
-    # Create order matching trader shift filters
     body = json.dumps(
         {
             "merchant_order_id": "ord-pool-01",

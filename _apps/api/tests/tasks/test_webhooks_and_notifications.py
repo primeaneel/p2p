@@ -66,7 +66,6 @@ def test_deliver_order_webhook_success_and_failure(
     assert deliveries[0].is_success is True
     assert deliveries[0].response_status_code == 200
 
-    # Failure case with retries exhausted via Celery apply
     mock_error_resp = httpx.Response(500, json={"error": "failed"})
     mocker.patch.object(httpx.Client, "post", return_value=mock_error_resp)
 
@@ -103,7 +102,6 @@ def test_dispatch_telegram_notification(mocker: MockerFixture) -> None:
     result = dispatch_telegram_notification(chat_id="12345", text="Order alert")
     assert result is True
 
-    # Error handling with retry and exhausted retries
     mocker.patch("p2p_api.tasks.notifications.send_telegram_alert", return_value=False)
 
     res_retry = dispatch_telegram_notification.apply(
@@ -154,12 +152,11 @@ async def test_redeliver_order_webhook(
     success = await redeliver_order_webhook_async(
         session,
         settings=settings,
-        order_id=order.id,  # type: ignore[arg-type]
+        order_id=order.id,
     )
     assert success is True
     assert mock_delay.call_count == 1
 
-    # Test Celery task wrapper
     task_success = redeliver_order_webhook_task(str(order.id))
     assert task_success is True
     assert mock_delay.call_count == 2
@@ -223,7 +220,6 @@ def test_broadcast_pool_order_notification(
     count = broadcast_pool_order_notification(order_id=str(order.id))
     assert count == 1
 
-    # Missing order handling
     count_missing = broadcast_pool_order_notification(order_id=str(uuid4()))
     assert count_missing == 0
 

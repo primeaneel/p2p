@@ -34,7 +34,6 @@ def test_trader_bank_shift_and_telegram_setup(test_env: TestEnv) -> None:
     admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
     headers = {"X-Trader-Key": trader.api_key}
 
-    # Fund trader so available balance >= 15 USDT
     test_env.client.post(
         f"/v1/admin/traders/{trader.id}/deposit",
         headers=admin_headers,
@@ -45,7 +44,6 @@ def test_trader_bank_shift_and_telegram_setup(test_env: TestEnv) -> None:
         },
     )
 
-    # Add bank account
     bank_resp = test_env.client.post(
         "/v1/trader/banks",
         headers=headers,
@@ -58,7 +56,6 @@ def test_trader_bank_shift_and_telegram_setup(test_env: TestEnv) -> None:
     assert bank_resp.status_code == 201
     assert bank_resp.json()["bank_name"] == "Tinkoff"
 
-    # Toggle shift online
     shift_resp = test_env.client.post(
         "/v1/trader/shift",
         headers=headers,
@@ -71,7 +68,6 @@ def test_trader_bank_shift_and_telegram_setup(test_env: TestEnv) -> None:
     assert shift_resp.status_code == 200
     assert shift_resp.json()["is_online"] is True
 
-    # Link Telegram chat ID
     tg_resp = test_env.client.post(
         "/v1/trader/telegram",
         headers=headers,
@@ -80,7 +76,6 @@ def test_trader_bank_shift_and_telegram_setup(test_env: TestEnv) -> None:
     assert tg_resp.status_code == 200
     assert tg_resp.json()["telegram_chat_id"] == "999888777"
 
-    # Check Trader Profile
     me_resp = test_env.client.get("/v1/trader/me", headers=headers)
     assert me_resp.status_code == 200
     assert me_resp.json()["telegram_chat_id"] == "999888777"
@@ -108,7 +103,6 @@ def test_trader_order_execution_and_settlement(test_env: TestEnv) -> None:
     admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
     trader_headers = {"X-Trader-Key": trader.api_key}
 
-    # Deposit available USDT to trader
     dep_resp = test_env.client.post(
         f"/v1/admin/traders/{trader.id}/deposit",
         headers=admin_headers,
@@ -120,7 +114,6 @@ def test_trader_order_execution_and_settlement(test_env: TestEnv) -> None:
     )
     assert dep_resp.status_code == 200
 
-    # Configure trader bank and shift
     test_env.client.post(
         "/v1/trader/banks",
         headers=trader_headers,
@@ -140,7 +133,6 @@ def test_trader_order_execution_and_settlement(test_env: TestEnv) -> None:
         },
     )
 
-    # Merchant creates order
     body = json.dumps(
         {
             "merchant_order_id": "ord-exec-01",
@@ -157,7 +149,6 @@ def test_trader_order_execution_and_settlement(test_env: TestEnv) -> None:
     assert create_resp.status_code == 201
     order_id = create_resp.json()["order_id"]
 
-    # Trader accepts order
     acc_resp = test_env.client.post(
         f"/v1/trader/orders/{order_id}/accept",
         headers=trader_headers,
@@ -165,7 +156,6 @@ def test_trader_order_execution_and_settlement(test_env: TestEnv) -> None:
     assert acc_resp.status_code == 200
     assert acc_resp.json()["status"] == "processing"
 
-    # Trader gets order details and QR deep link
     order_detail = test_env.client.get(
         f"/v1/trader/orders/{order_id}",
         headers=trader_headers,
@@ -180,7 +170,6 @@ def test_trader_order_execution_and_settlement(test_env: TestEnv) -> None:
     assert qr_resp.status_code == 200
     assert qr_resp.json()["deep_link"] == "https://qr.nspk.ru/AD1000EXEC01?sum=500000"
 
-    # Move to awaiting_receipt
     await_resp = test_env.client.post(
         f"/v1/trader/orders/{order_id}/awaiting-receipt",
         headers=trader_headers,
@@ -188,7 +177,6 @@ def test_trader_order_execution_and_settlement(test_env: TestEnv) -> None:
     assert await_resp.status_code == 200
     assert await_resp.json()["status"] == "awaiting_receipt"
 
-    # Upload valid bank receipt
     pdf_bytes = make_valid_bank_pdf(
         amount_str="5000.00",
         paid_at=datetime.now(UTC) + timedelta(minutes=1),
@@ -202,7 +190,6 @@ def test_trader_order_execution_and_settlement(test_env: TestEnv) -> None:
     assert receipt_resp.json()["order_status"] == "paid"
     assert receipt_resp.json()["verification_status"] == "verified"
 
-    # Verify webhook cycle and notifications
     statuses = [w["status"] for w in test_env.webhooks_sent]
     assert "created" in statuses
     assert "processing" in statuses
@@ -253,7 +240,6 @@ def test_trader_cancel_reroute_and_hourly_limit(test_env: TestEnv) -> None:
         },
     )
 
-    # Trader cancels first 3 orders successfully (re-routed back to 'created')
     for i in range(4):
         body = json.dumps(
             {
@@ -283,7 +269,6 @@ def test_trader_cancel_reroute_and_hourly_limit(test_env: TestEnv) -> None:
             assert cancel.status_code == 200
             assert cancel.json()["status"] == "created"
         else:
-            # 4th cancellation within 1 hour exceeds limit
             assert cancel.status_code == 429
             assert cancel.json()["error"]["code"] == "TOO_MANY_CANCELLATIONS"
 
@@ -305,7 +290,6 @@ def test_trader_shift_requires_active_bank_and_min_balance(
     headers = {"X-Trader-Key": trader.api_key}
     admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
 
-    # 1. Attempt to go online with 0 balance -> rejected (INSUFFICIENT_BALANCE)
     fail_bal = test_env.client.post(
         "/v1/trader/shift",
         headers=headers,
@@ -314,7 +298,6 @@ def test_trader_shift_requires_active_bank_and_min_balance(
     assert fail_bal.status_code == 409
     assert fail_bal.json()["error"]["code"] == "INSUFFICIENT_BALANCE"
 
-    # 2. Fund trader balance >= 15 USDT
     test_env.client.post(
         f"/v1/admin/traders/{trader.id}/deposit",
         headers=admin_headers,
@@ -325,7 +308,6 @@ def test_trader_shift_requires_active_bank_and_min_balance(
         },
     )
 
-    # 3. Attempt to go online without active bank account -> rejected (INVALID_ORDER_STATE)
     fail_bank = test_env.client.post(
         "/v1/trader/shift",
         headers=headers,
@@ -334,7 +316,6 @@ def test_trader_shift_requires_active_bank_and_min_balance(
     assert fail_bank.status_code == 409
     assert fail_bank.json()["error"]["code"] == "INVALID_ORDER_STATE"
 
-    # 4. Add active bank account
     bank_resp = test_env.client.post(
         "/v1/trader/banks",
         headers=headers,
@@ -346,7 +327,6 @@ def test_trader_shift_requires_active_bank_and_min_balance(
     )
     assert bank_resp.status_code == 201
 
-    # 5. Now going online succeeds
     ok_shift = test_env.client.post(
         "/v1/trader/shift",
         headers=headers,
@@ -355,7 +335,6 @@ def test_trader_shift_requires_active_bank_and_min_balance(
     assert ok_shift.status_code == 200
     assert ok_shift.json()["is_online"] is True
 
-    # 6. Going offline succeeds
     off_shift = test_env.client.post(
         "/v1/trader/shift",
         headers=headers,
@@ -388,7 +367,6 @@ def test_bank_limits_enforcement_and_dispute_failed_reversal(
     admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
     trader_headers = {"X-Trader-Key": trader.api_key}
 
-    # Fund trader balance
     test_env.client.post(
         f"/v1/admin/traders/{trader.id}/deposit",
         headers=admin_headers,
@@ -399,7 +377,6 @@ def test_bank_limits_enforcement_and_dispute_failed_reversal(
         },
     )
 
-    # Configure bank profile with daily limit 5000.00 RUB
     test_env.client.post(
         "/v1/trader/banks",
         headers=trader_headers,
@@ -415,7 +392,6 @@ def test_bank_limits_enforcement_and_dispute_failed_reversal(
         json={"is_online": True},
     )
 
-    # 1. Merchant creates order exceeding daily limit: 6000.00 RUB
     body_exceed = json.dumps(
         {
             "merchant_order_id": "m-exceed-limit-1",
@@ -432,7 +408,6 @@ def test_bank_limits_enforcement_and_dispute_failed_reversal(
     assert resp_exceed.status_code == 201
     exceed_id = resp_exceed.json()["order_id"]
 
-    # Trader acceptance fails with BANK_LIMIT_EXCEEDED
     fail_acc = test_env.client.post(
         f"/v1/trader/orders/{exceed_id}/accept",
         headers=trader_headers,
@@ -440,7 +415,6 @@ def test_bank_limits_enforcement_and_dispute_failed_reversal(
     assert fail_acc.status_code == 409
     assert fail_acc.json()["error"]["code"] == "BANK_LIMIT_EXCEEDED"
 
-    # 2. Merchant creates order fitting limit: 3000.00 RUB
     body_ok = json.dumps(
         {
             "merchant_order_id": "m-ok-limit-1",
@@ -463,12 +437,10 @@ def test_bank_limits_enforcement_and_dispute_failed_reversal(
     )
     assert acc_ok.status_code == 200
 
-    # Verify active bank daily_used_rub is now 3000.00
     banks_resp = test_env.client.get("/v1/trader/banks", headers=trader_headers)
     assert banks_resp.status_code == 200
     assert banks_resp.json()[0]["daily_used_rub"] == "3000.00"
 
-    # Escalate order to dispute state (e.g. following on_hold timeout)
     order_row = test_env.sync_session.execute(
         select(Order).where(Order.id == UUID(ok_id))
     ).scalar_one()
@@ -482,7 +454,6 @@ def test_bank_limits_enforcement_and_dispute_failed_reversal(
     )
     test_env.sync_session.commit()
 
-    # Arbiter resolves dispute as Resolved_Failed (payment did not happen)
     res_resp = test_env.client.post(
         f"/v1/admin/disputes/{ok_id}/resolve",
         headers=admin_headers,
@@ -491,7 +462,6 @@ def test_bank_limits_enforcement_and_dispute_failed_reversal(
     assert res_resp.status_code == 200
     assert res_resp.json()["status"] == "canceled"
 
-    # Verify daily_used_rub has been restored back to 0.00
     banks_after = test_env.client.get("/v1/trader/banks", headers=trader_headers)
     assert banks_after.status_code == 200
     assert banks_after.json()[0]["daily_used_rub"] == "0.00"
@@ -573,7 +543,6 @@ def test_trader_order_details_and_deeplink(test_env: TestEnv) -> None:
         headers=trader_headers,
     )
 
-    # 1. Assigned trader gets QR and deep link
     qr_resp = test_env.client.get(
         f"/v1/trader/orders/{order_id}/qr",
         headers=trader_headers,
@@ -585,7 +554,6 @@ def test_trader_order_details_and_deeplink(test_env: TestEnv) -> None:
     assert qr_data["deep_link"] == qr_str
     assert qr_data["amount_rub"] == "2500.00"
 
-    # 2. Assigned trader gets order details
     det_resp = test_env.client.get(
         f"/v1/trader/orders/{order_id}",
         headers=trader_headers,
@@ -594,7 +562,6 @@ def test_trader_order_details_and_deeplink(test_env: TestEnv) -> None:
     assert det_resp.json()["order_id"] == order_id
     assert det_resp.json()["amount_rub"] == "2500.00"
 
-    # 3. Other trader cannot access this order
     unauth_resp = test_env.client.get(
         f"/v1/trader/orders/{order_id}/qr",
         headers=other_headers,
@@ -615,7 +582,6 @@ def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
     admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
     trader_headers = {"X-Trader-Key": trader.api_key}
 
-    # Fund trader available balance (300 USDT)
     dep_resp = test_env.client.post(
         f"/v1/admin/traders/{trader.id}/deposit",
         headers=admin_headers,
@@ -627,7 +593,6 @@ def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
     )
     assert dep_resp.status_code == 200
 
-    # 1. Setup 2FA
     setup_resp = test_env.client.post(
         "/v1/trader/security/2fa/setup",
         headers=trader_headers,
@@ -635,7 +600,6 @@ def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
     assert setup_resp.status_code == 200
     secret = setup_resp.json()["secret"]
 
-    # 2. Add whitelist address with invalid TOTP -> 403
     bad_wl_resp = test_env.client.post(
         "/v1/trader/security/whitelist",
         headers=trader_headers,
@@ -647,7 +611,6 @@ def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
     assert bad_wl_resp.status_code == 403
     assert bad_wl_resp.json()["error"]["code"] == "TWO_FACTOR_INVALID"
 
-    # 3. Add whitelist address with valid TOTP -> 200 OK
     t0 = datetime.now(UTC)
     valid_code = compute_totp(secret, timestamp=t0.timestamp())
     wl_resp = test_env.client.post(
@@ -661,7 +624,6 @@ def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
     assert wl_resp.status_code == 200
     assert wl_resp.json()["whitelist_address"] == "TRC20_TARGET_WALLET_ADDR_123"
 
-    # 4. Immediate withdrawal before 24h whitelist delay -> 403 WHITELIST_LOCKED
     with_locked_resp = test_env.client.post(
         "/v1/trader/withdrawals",
         headers=trader_headers,
@@ -674,12 +636,10 @@ def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
     assert with_locked_resp.status_code == 403
     assert with_locked_resp.json()["error"]["code"] == "WHITELIST_LOCKED"
 
-    # 5. Fast-forward whitelist unlock in DB to simulate 24h elapsed
     test_env.sync_session.refresh(trader)
     trader.whitelist_unlock_at = datetime.now(UTC) - timedelta(hours=1)
     test_env.sync_session.commit()
 
-    # 6. Below minimum amount (< 50 USDT) -> 422 WITHDRAWAL_POLICY_VIOLATION
     code_now = compute_totp(secret, timestamp=datetime.now(UTC).timestamp())
     with_min_resp = test_env.client.post(
         "/v1/trader/withdrawals",
@@ -693,7 +653,6 @@ def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
     assert with_min_resp.status_code == 422
     assert with_min_resp.json()["error"]["code"] == "WITHDRAWAL_POLICY_VIOLATION"
 
-    # 7. Valid withdrawal (100 USDT) -> 201 Created
     with_ok_resp = test_env.client.post(
         "/v1/trader/withdrawals",
         headers=trader_headers,
@@ -709,7 +668,6 @@ def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
     assert w_data["network_fee_usdt"] == "1.500000"
     assert w_data["status"] == "pending"
 
-    # 8. Second withdrawal within 24 hours (cooldown) -> 422 WITHDRAWAL_POLICY_VIOLATION
     with_cooldown_resp = test_env.client.post(
         "/v1/trader/withdrawals",
         headers=trader_headers,
@@ -722,7 +680,6 @@ def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
     assert with_cooldown_resp.status_code == 422
     assert with_cooldown_resp.json()["error"]["code"] == "WITHDRAWAL_POLICY_VIOLATION"
 
-    # 9. List trader withdrawals -> 200 OK
     list_resp = test_env.client.get(
         "/v1/trader/withdrawals",
         headers=trader_headers,
@@ -758,7 +715,6 @@ def test_trader_dispute_on_expired_order(test_env: TestEnv) -> None:
         },
     )
 
-    # Create user order directly
     user_row = User(
         id=uuid4(),
         telegram_id=777123456,
@@ -782,7 +738,6 @@ def test_trader_dispute_on_expired_order(test_env: TestEnv) -> None:
     test_env.sync_session.add_all([user_row, order])
     test_env.sync_session.commit()
 
-    # Trader opens dispute on expired order with PDF attachment
     pdf_bytes = b"%PDF-1.4 Fake bank statement..."
     appeal_resp = test_env.client.post(
         f"/v1/trader/orders/{order.id}/dispute",
@@ -803,3 +758,42 @@ def test_trader_dispute_on_expired_order(test_env: TestEnv) -> None:
     test_env.sync_session.refresh(order)
     assert order.status == OrderStatus.DISPUTE.value
     assert_ledger_zero_sum(test_env.sync_session)
+
+
+def test_trader_orderbook_and_confirm_payment_aliases(test_env: TestEnv) -> None:
+    trader = Trader(
+        id=uuid4(),
+        name="Trader Aliases",
+        api_key="tk_alias",
+        is_online=True,
+    )
+    test_env.sync_session.add(trader)
+    test_env.sync_session.commit()
+
+    trader_headers = {"X-Trader-Key": trader.api_key}
+
+    resp = test_env.client.get("/v1/trader/orderbook", headers=trader_headers)
+    assert resp.status_code == 200
+    assert isinstance(resp.json(), list)
+
+    order = Order(
+        id=uuid4(),
+        status=OrderStatus.PROCESSING.value,
+        trader_id=trader.id,
+        amount_rub=Decimal("5000.00"),
+        rate_locked=Decimal("95.000000"),
+        amount_usdt=Decimal("52.631579"),
+        platform_fee_usdt=Decimal("0.789474"),
+        qr_payload="https://qr.nspk.ru/AD1000ALIAS",
+        qr_hash="hash_alias",
+        expires_at=datetime.now(UTC) + timedelta(minutes=10),
+    )
+    test_env.sync_session.add(order)
+    test_env.sync_session.commit()
+
+    confirm_resp = test_env.client.post(
+        f"/v1/trader/orders/{order.id}/confirm-payment",
+        headers=trader_headers,
+    )
+    assert confirm_resp.status_code == 200
+    assert confirm_resp.json()["status"] == OrderStatus.AWAITING_RECEIPT.value

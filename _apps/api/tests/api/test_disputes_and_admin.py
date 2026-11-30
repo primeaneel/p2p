@@ -895,3 +895,49 @@ def test_admin_traders_management_flow(test_env: TestEnv) -> None:
     )
     assert missing_resp.status_code == 404
     assert missing_resp.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_admin_platform_settings_get_and_patch(test_env: TestEnv) -> None:
+    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+
+    resp = test_env.client.get("/v1/admin/settings", headers=admin_headers)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert Decimal(data["spread_platform"]) == test_env.settings.default_platform_spread
+    assert Decimal(data["service_fee_rate"]) == Decimal("0.015000")
+    assert Decimal(data["trader_reward_rate"]) == Decimal("0.010000")
+
+    bad_resp = test_env.client.patch(
+        "/v1/admin/settings",
+        headers=admin_headers,
+        json={
+            "service_fee_rate": "0.010000",
+            "trader_reward_rate": "0.020000",
+        },
+    )
+    assert bad_resp.status_code == 400
+    assert "cannot exceed" in bad_resp.json()["error"]["message"]
+
+    patch_resp = test_env.client.patch(
+        "/v1/admin/settings",
+        headers=admin_headers,
+        json={
+            "spread_platform": "3.500000",
+            "service_fee_rate": "0.025000",
+            "trader_reward_rate": "0.020000",
+            "min_order_rub": "500.00",
+            "max_order_rub": "25000.00",
+        },
+    )
+    assert patch_resp.status_code == 200
+    patch_data = patch_resp.json()
+    assert patch_data["spread_platform"] == "3.500000"
+    assert patch_data["service_fee_rate"] == "0.025000"
+    assert patch_data["trader_reward_rate"] == "0.020000"
+    assert patch_data["min_order_rub"] == "500.00"
+    assert patch_data["max_order_rub"] == "25000.00"
+
+    get_resp = test_env.client.get("/v1/admin/settings", headers=admin_headers)
+    assert get_resp.status_code == 200
+    assert get_resp.json()["spread_platform"] == "3.500000"
+    assert get_resp.json()["service_fee_rate"] == "0.025000"

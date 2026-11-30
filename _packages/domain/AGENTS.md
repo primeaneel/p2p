@@ -82,16 +82,15 @@
 
 ## 4. Статус соответствия целевому MVP (`docs/`)
 
-Часть кода в `p2p_domain` еще отражает старую B2B-модель и подлежит приведению к `docs/` при
-миграции:
+Доменное ядро полностью приведено к спецификации MVP:
 
-| Модуль             | Текущее состояние в коде                                                                                                                     | Целевой контракт в `docs/`                                                                                                                                            |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enums.py`         | `MERCHANT_AVAILABLE`, `MERCHANT_FROZEN`, `TRADER_INSURANCE`, `OwnerType.MERCHANT`, `ADJUSTMENT`                                              | `USER_AVAILABLE`, `USER_FROZEN`, `OwnerType.USER`, `PENALTY` (без `MERCHANT_*` и `TRADER_INSURANCE`)                                                                  |
-| `finance.py`       | `merchant_payout_usdt = amount_usdt - platform_fee_usdt`; пересчет просрочки через `min(rate_locked, rate_actual)`                           | `service_fee_usdt`, `total_user_usdt = order_usdt + service_fee_usdt`, `trader_reward_usdt`, `platform_net_fee_usdt`; пересчет через `max(rate_locked, rate_actual)`  |
-| `state_machine.py` | Отсутствует переход `CREATED -> CANCELED`                                                                                                    | Разрешен `CREATED -> CANCELED` (отмена пользователем до взятия трейдером)                                                                                             |
-| `exceptions.py`    | `409 INSUFFICIENT_BALANCE`, `403 TWO_FACTOR_INVALID`, `403 WHITELIST_LOCKED`, `429 TOO_MANY_CANCELLATIONS`, `422 ORDER_AMOUNT_OUT_OF_LIMITS` | `422 INSUFFICIENT_FUNDS`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `409 CANCEL_LIMIT_EXCEEDED`, `422 AMOUNT_OUT_OF_LIMITS`, `404 DISPUTE_NOT_FOUND`, `409 TRADER_OFFLINE` |
-| `security.py`      | Содержит legacy `compute_hmac_sha256` / `verify_hmac_signature` / `generate_api_key` / `generate_api_secret`                                 | В MVP используются JWT, Argon2, TOTP и Fernet; HMAC/API-ключи не расширять                                                                                            |
+| Модуль             | Реализованный контракт MVP                                                                                                                                                          |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enums.py`         | Канонические `USER_AVAILABLE`, `USER_FROZEN`, `TRADER_AVAILABLE`, `TRADER_FROZEN`, `OwnerType.USER`, `OwnerType.TRADER`, `PENALTY`.                                                 |
+| `finance.py`       | `service_fee_usdt`, `total_user_usdt = order_usdt + service_fee_usdt`, `trader_reward_usdt`, `platform_net_fee_usdt`; пересчет просрочки через `max(rate_locked, rate_actual)`.     |
+| `state_machine.py` | Разрешен переход `CREATED -> CANCELED` (отмена ордера пользователем до назначения трейдера).                                                                                        |
+| `exceptions.py`    | Канонические `422 INSUFFICIENT_FUNDS`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `409 CANCEL_LIMIT_EXCEEDED`, `422 AMOUNT_OUT_OF_LIMITS`, `404 DISPUTE_NOT_FOUND`, `409 TRADER_OFFLINE`. |
+| `security.py`      | JWT HS256, Argon2, RFC 6238 TOTP и симметричное шифрование Fernet. Legacy HMAC/API-keys сохранены только для обратной совместимости.                                                |
 
 ---
 

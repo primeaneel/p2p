@@ -243,6 +243,11 @@ services:
       P2P_ENVIRONMENT: ${P2P_ENVIRONMENT:-local}
       P2P_LOG_LEVEL: ${P2P_LOG_LEVEL:-INFO}
       P2P_ADMIN_API_KEY: ${P2P_ADMIN_API_KEY:-adm_dev_secret_change_me}
+      P2P_JWT_SECRET_KEY: ${P2P_JWT_SECRET_KEY:-jwt_dev_secret_change_me_in_production}
+      P2P_BYBIT_WS_ENABLED: ${P2P_BYBIT_WS_ENABLED:-false}
+      P2P_BYBIT_WS_URL: ${P2P_BYBIT_WS_URL:-wss://stream.bybit.com/v5/public/spot}
+      P2P_TELEGRAM_BOT_TOKEN: ${P2P_TELEGRAM_BOT_TOKEN:-}
+      P2P_TELEGRAM_API_URL: ${P2P_TELEGRAM_API_URL:-http://mock-services:8090/v1/telegram}
       P2P_DATABASE_URL: ${P2P_DATABASE_URL:-postgresql+asyncpg://p2p:p2p@postgres:5432/p2p}
       P2P_REDIS_URL: ${P2P_REDIS_URL:-redis://redis:6379/0}
       P2P_CELERY_BROKER_URL: ${P2P_CELERY_BROKER_URL:-redis://redis:6379/1}
@@ -303,6 +308,11 @@ services:
       P2P_ENVIRONMENT: ${P2P_ENVIRONMENT:-local}
       P2P_LOG_LEVEL: ${P2P_LOG_LEVEL:-INFO}
       P2P_ADMIN_API_KEY: ${P2P_ADMIN_API_KEY:-adm_dev_secret_change_me}
+      P2P_JWT_SECRET_KEY: ${P2P_JWT_SECRET_KEY:-jwt_dev_secret_change_me_in_production}
+      P2P_BYBIT_WS_ENABLED: ${P2P_BYBIT_WS_ENABLED:-false}
+      P2P_BYBIT_WS_URL: ${P2P_BYBIT_WS_URL:-wss://stream.bybit.com/v5/public/spot}
+      P2P_TELEGRAM_BOT_TOKEN: ${P2P_TELEGRAM_BOT_TOKEN:-}
+      P2P_TELEGRAM_API_URL: ${P2P_TELEGRAM_API_URL:-http://mock-services:8090/v1/telegram}
       P2P_DATABASE_URL: ${P2P_DATABASE_URL:-postgresql+asyncpg://p2p:p2p@postgres:5432/p2p}
       P2P_REDIS_URL: ${P2P_REDIS_URL:-redis://redis:6379/0}
       P2P_CELERY_BROKER_URL: ${P2P_CELERY_BROKER_URL:-redis://redis:6379/1}
@@ -350,6 +360,11 @@ services:
       P2P_ENVIRONMENT: ${P2P_ENVIRONMENT:-local}
       P2P_LOG_LEVEL: ${P2P_LOG_LEVEL:-INFO}
       P2P_ADMIN_API_KEY: ${P2P_ADMIN_API_KEY:-adm_dev_secret_change_me}
+      P2P_JWT_SECRET_KEY: ${P2P_JWT_SECRET_KEY:-jwt_dev_secret_change_me_in_production}
+      P2P_BYBIT_WS_ENABLED: ${P2P_BYBIT_WS_ENABLED:-false}
+      P2P_BYBIT_WS_URL: ${P2P_BYBIT_WS_URL:-wss://stream.bybit.com/v5/public/spot}
+      P2P_TELEGRAM_BOT_TOKEN: ${P2P_TELEGRAM_BOT_TOKEN:-}
+      P2P_TELEGRAM_API_URL: ${P2P_TELEGRAM_API_URL:-http://mock-services:8090/v1/telegram}
       P2P_DATABASE_URL: ${P2P_DATABASE_URL:-postgresql+asyncpg://p2p:p2p@postgres:5432/p2p}
       P2P_REDIS_URL: ${P2P_REDIS_URL:-redis://redis:6379/0}
       P2P_CELERY_BROKER_URL: ${P2P_CELERY_BROKER_URL:-redis://redis:6379/1}

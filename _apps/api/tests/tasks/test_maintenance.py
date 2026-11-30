@@ -81,7 +81,7 @@ async def test_reset_daily_bank_limits(test_db: TestDbSession) -> None:
     session.add(acc_already_reset)
     await session.commit()
 
-    reset_count = await reset_daily_bank_limits(session, now=now)  # type: ignore[arg-type]
+    reset_count = await reset_daily_bank_limits(session, now=now)
     assert reset_count == 1
 
     updated_1 = (
@@ -123,7 +123,7 @@ async def test_unlock_expired_insurance_deposits(test_db: TestDbSession) -> None
     session.add(trader_active)
     await session.commit()
 
-    unlocked_count = await unlock_expired_insurance_deposits(session, now=now)  # type: ignore[arg-type]
+    unlocked_count = await unlock_expired_insurance_deposits(session, now=now)
     assert unlocked_count == 1
 
     t1 = (
@@ -185,7 +185,7 @@ async def test_cleanup_old_cancellations(test_db: TestDbSession) -> None:
     deleted = await cleanup_old_cancellations(
         session,
         max_age_hours=24,
-        now=now,  # type: ignore[arg-type]
+        now=now,
     )
     assert deleted == 1
 
@@ -244,7 +244,7 @@ async def test_offline_depleted_traders(
 
     offlined = await offline_depleted_traders(
         session,
-        min_balance_usdt=Decimal("15.000000"),  # type: ignore[arg-type]
+        min_balance_usdt=Decimal("15.000000"),
     )
     assert offlined == 1
 
@@ -357,7 +357,7 @@ async def test_prune_old_webhook_deliveries(test_db: TestDbSession) -> None:
     pruned = await prune_old_webhook_deliveries(
         session,
         max_age_days=14,
-        now=now,  # type: ignore[arg-type]
+        now=now,
     )
     assert pruned == 1
 
@@ -380,7 +380,7 @@ async def test_snapshot_platform_metrics(
 
     summary = await snapshot_platform_metrics(
         session,
-        redis_client=fake_redis,  # type: ignore[arg-type]
+        redis_client=fake_redis,
     )
     assert "paid_orders_count" in summary
     assert "total_volume_rub" in summary
@@ -390,7 +390,6 @@ async def test_snapshot_platform_metrics(
     assert cached is not None
     assert "paid_orders_count" in str(cached)
 
-    # Test Celery task wrapper with patched redis
     mocker.patch("p2p_api.tasks.maintenance.get_redis_client", return_value=fake_redis)
     task_result = snapshot_platform_metrics_task()
     assert "paid_orders_count" in task_result
@@ -440,6 +439,6 @@ async def test_monitor_stale_withdrawals(test_db: TestDbSession) -> None:
     stale_count = await monitor_stale_withdrawals(
         session,
         max_pending_hours=24,
-        now=now,  # type: ignore[arg-type]
+        now=now,
     )
     assert stale_count == 1

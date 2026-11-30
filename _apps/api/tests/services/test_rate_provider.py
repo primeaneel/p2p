@@ -31,18 +31,15 @@ async def test_rate_provider_caches_in_fakeredis_and_falls_back(
         new=mocker.AsyncMock(return_value=mock_response),
     )
 
-    # First call hits external provider and caches in FakeAsyncRedis
     rate1 = await provider.get_usdt_rub_rate()
     assert rate1 == Decimal("91.750000")
     assert await fake_redis.get(RATE_CACHE_KEY) == "91.750000"
     assert http_get.await_count == 1
 
-    # Second call reads from FakeAsyncRedis without HTTP call
     rate2 = await provider.get_usdt_rub_rate()
     assert rate2 == Decimal("91.750000")
     assert http_get.await_count == 1
 
-    # On cache miss + provider outage, falls back to default_exchange_rate
     await fake_redis.delete(RATE_CACHE_KEY)
     http_get.side_effect = httpx.ConnectError("mock down")
     rate3 = await provider.get_usdt_rub_rate()

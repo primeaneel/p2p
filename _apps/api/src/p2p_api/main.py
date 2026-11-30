@@ -25,7 +25,12 @@ from p2p_api.api.v1.admin import router as admin_router
 from p2p_api.api.v1.auth import router as auth_router
 from p2p_api.api.v1.orders import router as merchant_orders_router
 from p2p_api.api.v1.trader import router as trader_router
-from p2p_api.api.v1.user import router as user_orders_router
+from p2p_api.api.v1.user import (
+    orders_router as v1_orders_router,
+)
+from p2p_api.api.v1.user import (
+    router as user_orders_router,
+)
 from p2p_api.api.v1.wallet import router as wallet_router
 from p2p_api.core.config import Settings, get_settings
 from p2p_api.db.redis import get_redis_client
@@ -133,6 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(auth_router)
+    app.include_router(v1_orders_router)
     app.include_router(user_orders_router)
     app.include_router(wallet_router)
     app.include_router(merchant_orders_router)

@@ -10,6 +10,8 @@ from conftest import TestEnv, assert_ledger_zero_sum
 from p2p_api.db.models import (
     AccountType,
     DisputeVerdict,
+    LedgerDirection,
+    LedgerReferenceType,
     OrderStatus,
     OwnerType,
     Trader,
@@ -22,7 +24,6 @@ from p2p_domain.security import compute_totp, generate_totp_secret
 
 
 def test_auth_register_login_and_refresh_flow(test_env: TestEnv) -> None:
-    # 1. Register new user
     reg_resp = test_env.client.post(
         "/v1/auth/register",
         json={
@@ -41,7 +42,6 @@ def test_auth_register_login_and_refresh_flow(test_env: TestEnv) -> None:
 
     refresh_token = data["refresh_token"]
 
-    # 2. Duplicate registration -> 409 Conflict
     dup_resp = test_env.client.post(
         "/v1/auth/register",
         json={
@@ -51,7 +51,6 @@ def test_auth_register_login_and_refresh_flow(test_env: TestEnv) -> None:
     )
     assert dup_resp.status_code == 409
 
-    # 3. Login with registered telegram_id
     login_resp = test_env.client.post(
         "/v1/auth/login",
         json={
@@ -63,7 +62,6 @@ def test_auth_register_login_and_refresh_flow(test_env: TestEnv) -> None:
     login_data = login_resp.json()
     assert login_data["user"]["id"] == data["user"]["id"]
 
-    # 4. Refresh token flow
     refresh_resp = test_env.client.post(
         "/v1/auth/refresh",
         headers={"X-Refresh-Token": refresh_token},
@@ -73,7 +71,6 @@ def test_auth_register_login_and_refresh_flow(test_env: TestEnv) -> None:
     assert "access_token" in refreshed_data
     assert refreshed_data["user"]["id"] == data["user"]["id"]
 
-    # 5. Invalid refresh token -> 401 Unauthorized
     bad_refresh_resp = test_env.client.post(
         "/v1/auth/refresh",
         headers={"X-Refresh-Token": "invalid.jwt.token"},
@@ -93,7 +90,6 @@ def test_auth_2fa_verification(test_env: TestEnv) -> None:
     test_env.sync_session.add(user)
     test_env.sync_session.commit()
 
-    # Login to get JWT
     login_resp = test_env.client.post(
         "/v1/auth/login",
         json={"telegram_id": 888777666},
@@ -102,7 +98,6 @@ def test_auth_2fa_verification(test_env: TestEnv) -> None:
     token = login_resp.json()["access_token"]
     auth_headers = {"Authorization": f"Bearer {token}"}
 
-    # Valid TOTP code
     code = compute_totp(secret)
     verify_resp = test_env.client.post(
         "/v1/auth/2fa/verify",
@@ -112,7 +107,6 @@ def test_auth_2fa_verification(test_env: TestEnv) -> None:
     assert verify_resp.status_code == 200
     assert verify_resp.json()["valid"] is True
 
-    # Invalid TOTP code -> 401
     bad_verify_resp = test_env.client.post(
         "/v1/auth/2fa/verify",
         headers=auth_headers,
@@ -125,7 +119,6 @@ def test_auth_2fa_verification(test_env: TestEnv) -> None:
 async def test_user_orders_quote_creation_cancel_and_dispute(
     test_env: TestEnv,
 ) -> None:
-    # 1. Register and authenticate user
     reg_resp = test_env.client.post(
         "/v1/auth/register",
         json={
@@ -139,7 +132,6 @@ async def test_user_orders_quote_creation_cancel_and_dispute(
     token = reg_resp.json()["access_token"]
     auth_headers = {"Authorization": f"Bearer {token}"}
 
-    # 2. Parse QR code endpoint
     qr_str = "https://qr.nspk.ru/AD1000789XYZ01234567890123456789?type=02&bank=100000000004&sum=500000&cur=RUB"
     parse_resp = test_env.client.post(
         "/v1/user/orders/parse-qr",
@@ -151,7 +143,6 @@ async def test_user_orders_quote_creation_cancel_and_dispute(
     assert parse_data["amount_rub"] == "5000.00"
     assert "qr_hash" in parse_data
 
-    # 3. Estimate quote
     estimate_resp = test_env.client.post(
         "/v1/user/orders/estimate",
         headers=auth_headers,
@@ -163,7 +154,6 @@ async def test_user_orders_quote_creation_cancel_and_dispute(
     assert Decimal(est_data["rate_locked"]) > Decimal("0")
     assert Decimal(est_data["total_user_usdt"]) > Decimal(est_data["order_usdt"])
 
-    # 4. Attempt order creation with insufficient balance -> 422 INSUFFICIENT_FUNDS
     create_fail_resp = test_env.client.post(
         "/v1/user/orders/create",
         headers={**auth_headers, "Idempotency-Key": "order-user-test-1"},
@@ -172,14 +162,12 @@ async def test_user_orders_quote_creation_cancel_and_dispute(
     assert create_fail_resp.status_code == 422
     assert create_fail_resp.json()["error"]["code"] == "INSUFFICIENT_FUNDS"
 
-    # 5. Fund user available account with 200 USDT
     avail_acc = await get_or_create_account(
         test_env.async_session,
         account_type=AccountType.USER_AVAILABLE,
         owner_type=OwnerType.USER,
         owner_id=uuid4() if isinstance(user_id, str) else user_id,
     )
-    # Ensure correct user_id
     from uuid import UUID
 
     u_uuid = UUID(user_id)
@@ -192,7 +180,6 @@ async def test_user_orders_quote_creation_cancel_and_dispute(
     avail_acc.balance_usdt = Decimal("200.000000")
     await test_env.async_session.commit()
 
-    # 6. Create order successfully
     create_ok_resp = test_env.client.post(
         "/v1/user/orders/create",
         headers={**auth_headers, "Idempotency-Key": "order-user-test-1"},
@@ -204,7 +191,6 @@ async def test_user_orders_quote_creation_cancel_and_dispute(
     assert order_data["status"] == "created"
     assert order_data["amount_rub"] == "5000.00"
 
-    # Verify user funds were held in user_frozen
     frozen_acc = await get_or_create_account(
         test_env.async_session,
         account_type=AccountType.USER_FROZEN,
@@ -213,7 +199,6 @@ async def test_user_orders_quote_creation_cancel_and_dispute(
     )
     assert frozen_acc.balance_usdt > Decimal("0.000000")
 
-    # 7. Duplicate QR code while active -> 409 Conflict
     dup_qr_resp = test_env.client.post(
         "/v1/user/orders/create",
         headers={**auth_headers, "Idempotency-Key": "order-user-test-dup"},
@@ -221,7 +206,6 @@ async def test_user_orders_quote_creation_cancel_and_dispute(
     )
     assert dup_qr_resp.status_code == 409
 
-    # 8. Get order details
     get_resp = test_env.client.get(
         f"/v1/user/orders/{order_id}",
         headers=auth_headers,
@@ -229,12 +213,10 @@ async def test_user_orders_quote_creation_cancel_and_dispute(
     assert get_resp.status_code == 200
     assert get_resp.json()["order_id"] == order_id
 
-    # 9. List orders
     list_resp = test_env.client.get("/v1/user/orders", headers=auth_headers)
     assert list_resp.status_code == 200
     assert len(list_resp.json()) == 1
 
-    # 10. Cancel order and verify funds unfreeze
     cancel_resp = test_env.client.post(
         f"/v1/user/orders/{order_id}/cancel",
         headers=auth_headers,
@@ -252,7 +234,6 @@ async def test_user_orders_quote_creation_cancel_and_dispute(
 async def test_user_order_limits_maintenance_and_pool_masking(
     test_env: TestEnv,
 ) -> None:
-    # 1. Register & login user
     reg = test_env.client.post(
         "/v1/auth/register",
         json={"telegram_id": 123456789, "telegram_username": "limits_user"},
@@ -261,7 +242,6 @@ async def test_user_order_limits_maintenance_and_pool_masking(
     user_id = UUID(reg.json()["user"]["id"])
     headers = {"Authorization": f"Bearer {user_token}", "Idempotency-Key": "k1"}
 
-    # Register & setup trader
     trader = Trader(
         id=uuid4(),
         name="Pool Trader",
@@ -272,7 +252,6 @@ async def test_user_order_limits_maintenance_and_pool_masking(
     test_env.sync_session.commit()
     trader_headers = {"X-Trader-Key": trader.api_key}
 
-    # Fund user account with 1000 USDT
     avail = await get_or_create_account(
         test_env.async_session,
         account_type=AccountType.USER_AVAILABLE,
@@ -282,7 +261,6 @@ async def test_user_order_limits_maintenance_and_pool_masking(
     avail.balance_usdt = Decimal("1000.000000")
     await test_env.async_session.commit()
 
-    # Amount too low: 50 RUB (< 100 RUB starter min)
     low_qr = "https://qr.nspk.ru/AD100000000000000000000000000001?sum=5000"
     low_resp = test_env.client.post(
         "/v1/user/orders/create",
@@ -292,7 +270,6 @@ async def test_user_order_limits_maintenance_and_pool_masking(
     assert low_resp.status_code == 422
     assert low_resp.json()["error"]["code"] == "ORDER_AMOUNT_OUT_OF_LIMITS"
 
-    # Maintenance mode test
     admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
     test_env.client.post(
         "/v1/admin/maintenance", headers=admin_headers, json={"enabled": True}
@@ -307,12 +284,10 @@ async def test_user_order_limits_maintenance_and_pool_masking(
     assert maint_resp.status_code == 503
     assert maint_resp.json()["error"]["code"] == "MAINTENANCE_MODE"
 
-    # Turn off maintenance mode
     test_env.client.post(
         "/v1/admin/maintenance", headers=admin_headers, json={"enabled": False}
     )
 
-    # Create order successfully
     ok_resp = test_env.client.post(
         "/v1/user/orders/create",
         headers={**headers, "Idempotency-Key": "k3"},
@@ -321,7 +296,6 @@ async def test_user_order_limits_maintenance_and_pool_masking(
     assert ok_resp.status_code == 201
     order_id = ok_resp.json()["order_id"]
 
-    # Check trader pool: qr_payload must be masked ("")
     pool_resp = test_env.client.get("/v1/trader/orders/pool", headers=trader_headers)
     assert pool_resp.status_code == 200
     pool_orders = [o for o in pool_resp.json() if o["order_id"] == order_id]
@@ -331,7 +305,6 @@ async def test_user_order_limits_maintenance_and_pool_masking(
 
 @pytest.mark.anyio
 async def test_user_dispute_resolution_verdicts(test_env: TestEnv) -> None:
-    # Setup User and Trader
     reg = test_env.client.post(
         "/v1/auth/register",
         json={"telegram_id": 987654321, "telegram_username": "dispute_user"},
@@ -350,7 +323,6 @@ async def test_user_dispute_resolution_verdicts(test_env: TestEnv) -> None:
     test_env.sync_session.commit()
     trader_headers = {"X-Trader-Key": trader.api_key}
 
-    # Fund user with 500 USDT, trader with 500 USDT
     u_avail = await get_or_create_account(
         test_env.async_session,
         account_type=AccountType.USER_AVAILABLE,
@@ -367,7 +339,6 @@ async def test_user_dispute_resolution_verdicts(test_env: TestEnv) -> None:
     )
     t_avail.balance_usdt = Decimal("500.000000")
 
-    # Add bank account for trader
     bank = TraderBankAccount(
         trader_id=trader.id,
         bank_name="Sber",
@@ -378,7 +349,6 @@ async def test_user_dispute_resolution_verdicts(test_env: TestEnv) -> None:
     test_env.sync_session.add(bank)
     test_env.sync_session.commit()
 
-    # --- Scenario 1: Resolved_Failed ---
     qr_1 = "https://qr.nspk.ru/AD100000000000000000000000000010?sum=100000"
     o1_resp = test_env.client.post(
         "/v1/user/orders/create",
@@ -388,13 +358,11 @@ async def test_user_dispute_resolution_verdicts(test_env: TestEnv) -> None:
     assert o1_resp.status_code == 201
     o1_id = UUID(o1_resp.json()["order_id"])
 
-    # Trader accepts
     acc1 = test_env.client.post(
         f"/v1/trader/orders/{o1_id}/accept", headers=trader_headers
     )
     assert acc1.status_code == 200
 
-    # User opens dispute
     d1_resp = test_env.client.post(
         f"/v1/user/orders/{o1_id}/dispute",
         headers=user_headers,
@@ -402,7 +370,6 @@ async def test_user_dispute_resolution_verdicts(test_env: TestEnv) -> None:
     )
     assert d1_resp.status_code == 200
 
-    # Arbitrator resolves as Resolved_Failed
     resolved_fail = await resolve_dispute(
         test_env.async_session,
         order_id=o1_id,
@@ -411,7 +378,6 @@ async def test_user_dispute_resolution_verdicts(test_env: TestEnv) -> None:
     assert resolved_fail.status == OrderStatus.CANCELED.value
     assert_ledger_zero_sum(test_env.sync_session)
 
-    # --- Scenario 2: Resolved_Paid ---
     qr_2 = "https://qr.nspk.ru/AD100000000000000000000000000020?sum=100000"
     o2_resp = test_env.client.post(
         "/v1/user/orders/create",
@@ -441,7 +407,6 @@ async def test_user_dispute_resolution_verdicts(test_env: TestEnv) -> None:
     assert resolved_paid.status == OrderStatus.PAID.value
     assert_ledger_zero_sum(test_env.sync_session)
 
-    # --- Scenario 3: Resolved_Penalty ---
     qr_3 = "https://qr.nspk.ru/AD100000000000000000000000000030?sum=100000"
     o3_resp = test_env.client.post(
         "/v1/user/orders/create",
@@ -473,4 +438,85 @@ async def test_user_dispute_resolution_verdicts(test_env: TestEnv) -> None:
     test_env.sync_session.refresh(trader)
     assert trader.is_banned is True
     assert trader.is_online is False
+    assert_ledger_zero_sum(test_env.sync_session)
+
+
+@pytest.mark.anyio
+async def test_v1_canonical_orders_flow(test_env: TestEnv) -> None:
+    user_reg = test_env.client.post(
+        "/v1/auth/register",
+        json={"telegram_id": 999111888, "role": "user", "password": "UserPass123!"},
+    )
+    assert user_reg.status_code == 201
+    user_token = user_reg.json()["access_token"]
+    user_id = UUID(user_reg.json()["user"]["id"])
+    user_headers = {"Authorization": f"Bearer {user_token}"}
+
+    from p2p_api.services.ledger import LedgerLine, post_transaction
+
+    user_acc = await get_or_create_account(
+        test_env.async_session,
+        account_type=AccountType.USER_AVAILABLE,
+        owner_type=OwnerType.USER,
+        owner_id=user_id,
+    )
+    ext_acc = await get_or_create_account(
+        test_env.async_session,
+        account_type=AccountType.EXTERNAL_SETTLEMENT,
+        owner_type=OwnerType.EXTERNAL,
+        owner_id=uuid4(),
+    )
+    await post_transaction(
+        test_env.async_session,
+        reference_id=uuid4(),
+        reference_type=LedgerReferenceType.DEPOSIT,
+        idempotency_key="fund-canon-user",
+        lines=[
+            LedgerLine(
+                account_id=ext_acc.id,
+                direction=LedgerDirection.DEBIT,
+                amount_usdt=Decimal("100.000000"),
+            ),
+            LedgerLine(
+                account_id=user_acc.id,
+                direction=LedgerDirection.CREDIT,
+                amount_usdt=Decimal("100.000000"),
+            ),
+        ],
+    )
+    await test_env.async_session.commit()
+
+    quote_resp = test_env.client.post(
+        "/v1/orders/quote",
+        headers=user_headers,
+        json={"amount_rub": "4500.00"},
+    )
+    assert quote_resp.status_code == 200
+    assert quote_resp.json()["amount_rub"] == "4500.00"
+
+    qr = "https://qr.nspk.ru/AD10000000000000000000000000CANON1?sum=450000"
+    create_resp = test_env.client.post(
+        "/v1/orders",
+        headers={**user_headers, "Idempotency-Key": "canon-order-1"},
+        json={"qr_payload": qr, "amount_rub": "4500.00"},
+    )
+    assert create_resp.status_code == 201
+    order_data = create_resp.json()
+    order_id = UUID(order_data["order_id"])
+    assert order_data["status"] == OrderStatus.CREATED.value
+
+    list_resp = test_env.client.get(
+        "/v1/orders",
+        headers=user_headers,
+    )
+    assert list_resp.status_code == 200
+    ids = [o["order_id"] for o in list_resp.json()]
+    assert str(order_id) in ids
+
+    cancel_resp = test_env.client.post(
+        f"/v1/orders/{order_id}/cancel",
+        headers=user_headers,
+    )
+    assert cancel_resp.status_code == 200
+    assert cancel_resp.json()["status"] == OrderStatus.CANCELED.value
     assert_ledger_zero_sum(test_env.sync_session)

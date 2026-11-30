@@ -198,6 +198,7 @@ async def save_trader_bank(
 
 
 @router.get("/orders/pool", response_model=list[TraderOrderSummaryResponse])
+@router.get("/orderbook", response_model=list[TraderOrderSummaryResponse])
 async def get_order_pool(
     trader: AuthTraderDep,
     session: DbSessionDep,
@@ -309,6 +310,10 @@ async def accept_pool_order(
 
 @router.post(
     "/orders/{order_id}/awaiting-receipt",
+    response_model=TraderOrderSummaryResponse,
+)
+@router.post(
+    "/orders/{order_id}/confirm-payment",
     response_model=TraderOrderSummaryResponse,
 )
 async def confirm_i_paid(

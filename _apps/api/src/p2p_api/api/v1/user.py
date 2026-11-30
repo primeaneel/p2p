@@ -259,3 +259,35 @@ async def get_user_dispute_messages(
         )
         for m in messages
     ]
+
+
+orders_router = APIRouter(prefix="/v1/orders", tags=["user"])
+orders_router.add_api_route(
+    "/quote",
+    estimate_order,
+    methods=["POST"],
+    response_model=EstimateOrderResponse,
+    summary="Estimate quote for order without creating it",
+)
+orders_router.add_api_route(
+    "",
+    create_order_endpoint,
+    methods=["POST"],
+    response_model=UserOrderDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new user order",
+)
+orders_router.add_api_route(
+    "",
+    list_orders_endpoint,
+    methods=["GET"],
+    response_model=list[UserOrderDetailResponse],
+    summary="List authenticated user orders",
+)
+orders_router.add_api_route(
+    "/{order_id}/cancel",
+    cancel_order_endpoint,
+    methods=["POST"],
+    response_model=UserOrderCancelResponse,
+    summary="Cancel order before trader assigns",
+)

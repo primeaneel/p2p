@@ -7,7 +7,6 @@ from logging.config import fileConfig
 
 from alembic import context
 from p2p_api.core.config import get_settings
-from p2p_api.db import models as _models  # noqa: F401
 from p2p_api.db.base import Base
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection

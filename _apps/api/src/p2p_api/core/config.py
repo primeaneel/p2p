@@ -56,6 +56,13 @@ class Settings(BaseSettings):
     bybit_ws_ping_interval_seconds: float = 20.0
     bybit_ws_cache_ttl_seconds: int = 60
 
+    tron_listener_enabled: bool = False
+    tron_api_url: str = "https://api.trongrid.io"
+    tron_api_key: str | None = None
+    tron_usdt_contract: str = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+    tron_poll_interval_seconds: float = 15.0
+    tron_min_confirmations: int = 1
+
     min_withdrawal_usdt: Decimal = Field(default=Decimal("50.000000"))
     default_network_fee_usdt: Decimal = Field(default=Decimal("1.500000"))
     starter_min_order_rub: Decimal = Field(default=Decimal("1000.00"))
