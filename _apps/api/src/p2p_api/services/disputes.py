@@ -1,4 +1,4 @@
-"""Dispute resolution, messaging, and arbitration workflows ([MVP] §4, docs/STATE_MACHINE.md)."""
+"""Dispute resolution, messaging, and arbitration workflows."""
 
 from __future__ import annotations
 

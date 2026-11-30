@@ -153,6 +153,7 @@ async def authenticate_admin(
         x_admin_key.strip(), settings.admin_api_key
     ):
         raise UnauthorizedError("Invalid or missing X-Admin-Key")
+    bind_log_context(role="admin")
     return "admin"
 
 

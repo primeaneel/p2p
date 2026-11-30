@@ -1,4 +1,4 @@
-"""SQLAlchemy 2.0 ORM models for the P2P Processing Platform ([MVP])."""
+"""SQLAlchemy 2.0 ORM models for the P2P Processing Platform."""
 
 from __future__ import annotations
 

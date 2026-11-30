@@ -1,4 +1,4 @@
-"""Wallet API endpoints: balances, TRC-20 deposit, 2FA setup, whitelist, and withdrawals ([MVP] §5)."""
+"""Wallet API endpoints: balances, TRC-20 deposit, 2FA setup, whitelist, and withdrawals."""
 
 from __future__ import annotations
 

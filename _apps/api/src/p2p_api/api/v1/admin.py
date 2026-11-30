@@ -1,4 +1,4 @@
-"""Admin & Dispute Resolution Center API v1 endpoints ([MVP])."""
+"""Admin & Dispute Resolution Center API v1 endpoints."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Canonical Order Finite-State Machine matching docs/STATE_MACHINE.md."""
+"""Canonical Order Finite-State Machine."""
 
 from __future__ import annotations
 

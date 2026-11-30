@@ -1,4 +1,4 @@
-"""Merchant Gateway API v1 endpoints (docs/API_CONTRACTS.md)."""
+"""Merchant Gateway API v1 endpoints."""
 
 from __future__ import annotations
 

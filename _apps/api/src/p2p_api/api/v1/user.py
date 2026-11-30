@@ -1,4 +1,4 @@
-"""User Orders and Quotes API v1 endpoints ([MVP] §3)."""
+"""User Orders and Quotes API v1 endpoints."""
 
 from __future__ import annotations
 
@@ -25,6 +25,11 @@ from p2p_api.api.schemas import (
     UserOrderDetailResponse,
 )
 from p2p_api.db.models import Order
+from p2p_api.services.cache import (
+    build_cache_key,
+    get_cached_json,
+    set_cached_json,
+)
 from p2p_api.services.rate_provider import RateProvider
 from p2p_api.services.user_orders import (
     add_dispute_message,
@@ -91,12 +96,17 @@ async def estimate_order(
     settings: SettingsDep,
     _user: AuthUserDep,
 ) -> EstimateOrderResponse:
-    """Calculate locked rate, order USDT, service fee, and total USDT required from user."""
+    """Calculate locked rate, order USDT, service fee, and total USDT required from user with short-lived caching."""
+    cache_key = build_cache_key("quote", f"{body.amount_rub:.2f}")
+    cached = await get_cached_json(redis_client, cache_key)
+    if cached is not None:
+        return EstimateOrderResponse.model_validate(cached)
+
     provider = RateProvider(settings, redis_client)
     rate, order_usdt, fee_usdt, total_usdt = await estimate_user_order(
         body.amount_rub, rate_provider=provider
     )
-    return EstimateOrderResponse(
+    response = EstimateOrderResponse(
         amount_rub=f"{body.amount_rub:.2f}",
         rate_locked=f"{rate:.6f}",
         order_usdt=f"{order_usdt:.6f}",
@@ -104,6 +114,13 @@ async def estimate_order(
         total_user_usdt=f"{total_usdt:.6f}",
         expires_in_seconds=900,
     )
+    await set_cached_json(
+        redis_client,
+        cache_key,
+        response.model_dump(),
+        ttl_seconds=settings.rate_cache_ttl_seconds,
+    )
+    return response
 
 
 @router.post(

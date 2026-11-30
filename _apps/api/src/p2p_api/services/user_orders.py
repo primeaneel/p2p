@@ -1,4 +1,4 @@
-"""User Orders service: QR parsing, quote estimation, creation with hold, and disputes ([MVP] §3)."""
+"""User Orders service: QR parsing, quote estimation, creation with hold, and disputes."""
 
 from __future__ import annotations
 

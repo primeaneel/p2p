@@ -303,7 +303,7 @@
           "user"
         ],
         "summary": "Estimate quote for order without creating it",
-        "description": "Calculate locked rate, order USDT, service fee, and total USDT required from user.",
+        "description": "Calculate locked rate, order USDT, service fee, and total USDT required from user with short-lived caching.",
         "operationId": "estimate_order_v1_orders_quote_post",
         "parameters": [
           {
@@ -639,7 +639,7 @@
           "user"
         ],
         "summary": "Estimate Order",
-        "description": "Calculate locked rate, order USDT, service fee, and total USDT required from user.",
+        "description": "Calculate locked rate, order USDT, service fee, and total USDT required from user with short-lived caching.",
         "operationId": "estimate_order_v1_user_orders_quote_post",
         "parameters": [
           {
@@ -699,7 +699,7 @@
           "user"
         ],
         "summary": "Estimate Order",
-        "description": "Calculate locked rate, order USDT, service fee, and total USDT required from user.",
+        "description": "Calculate locked rate, order USDT, service fee, and total USDT required from user with short-lived caching.",
         "operationId": "estimate_order_v1_user_orders_estimate_post",
         "parameters": [
           {
@@ -2601,7 +2601,7 @@
           "trader"
         ],
         "summary": "Get Order Pool",
-        "description": "List open FCFS orders in the common pool matching trader and Starter filters.",
+        "description": "List open FCFS orders in the common pool matching trader and Starter filters with brief caching.",
         "operationId": "get_order_pool_v1_trader_orderbook_get",
         "parameters": [
           {
@@ -2715,7 +2715,7 @@
           "trader"
         ],
         "summary": "Get Order Pool",
-        "description": "List open FCFS orders in the common pool matching trader and Starter filters.",
+        "description": "List open FCFS orders in the common pool matching trader and Starter filters with brief caching.",
         "operationId": "get_order_pool_v1_trader_orders_pool_get",
         "parameters": [
           {

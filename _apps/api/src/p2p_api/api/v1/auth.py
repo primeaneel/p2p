@@ -1,4 +1,4 @@
-"""JWT authentication endpoints for Users and Traders ([MVP] §1.1)."""
+"""JWT authentication endpoints for Users and Traders."""
 
 from __future__ import annotations
 

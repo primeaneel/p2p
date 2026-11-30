@@ -494,6 +494,14 @@ async def test_v1_canonical_orders_flow(test_env: TestEnv) -> None:
     assert quote_resp.status_code == 200
     assert quote_resp.json()["amount_rub"] == "4500.00"
 
+    quote_cached_resp = test_env.client.post(
+        "/v1/orders/quote",
+        headers=user_headers,
+        json={"amount_rub": "4500.00"},
+    )
+    assert quote_cached_resp.status_code == 200
+    assert quote_cached_resp.json() == quote_resp.json()
+
     qr = "https://qr.nspk.ru/AD10000000000000000000000000CANON1?sum=450000"
     create_resp = test_env.client.post(
         "/v1/orders",

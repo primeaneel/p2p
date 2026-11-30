@@ -1,4 +1,4 @@
-"""Trader Workspace API v1 endpoints (shift, bank profiles, pool, QR fulfillment, withdrawals)."""
+"""Trader Workspace API v1 endpoints."""
 
 from __future__ import annotations
 
@@ -32,6 +32,11 @@ from p2p_api.api.v1._mappers import (
     to_dispute_message_response,
     to_trader_order_summary,
     to_withdrawal_response,
+)
+from p2p_api.services.cache import (
+    build_cache_key,
+    get_cached_json,
+    set_cached_json,
 )
 from p2p_api.services.finance_ops import (
     configure_whitelist_address,
@@ -203,16 +208,28 @@ async def get_order_pool(
     trader: AuthTraderDep,
     session: DbSessionDep,
     settings: SettingsDep,
+    redis_client: RedisDep,
     min_amount_rub: Annotated[str | None, Query()] = None,
     max_amount_rub: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> list[TraderOrderSummaryResponse]:
-    """List open FCFS orders in the common pool matching trader and Starter filters."""
+    """List open FCFS orders in the common pool matching trader and Starter filters with brief caching."""
     try:
         parsed_min = Decimal(min_amount_rub) if min_amount_rub is not None else None
         parsed_max = Decimal(max_amount_rub) if max_amount_rub is not None else None
     except Exception as exc:
         raise InvalidPayloadError("Invalid RUB filter decimal format") from exc
+
+    cache_key = build_cache_key(
+        "order_pool",
+        str(trader.id),
+        str(parsed_min),
+        str(parsed_max),
+        str(limit),
+    )
+    cached = await get_cached_json(redis_client, cache_key)
+    if cached is not None:
+        return [TraderOrderSummaryResponse.model_validate(item) for item in cached]
 
     orders = await list_order_pool(
         session,
@@ -222,7 +239,14 @@ async def get_order_pool(
         max_amount_rub=parsed_max,
         limit=limit,
     )
-    return [to_trader_order_summary(o) for o in orders]
+    result = [to_trader_order_summary(o) for o in orders]
+    await set_cached_json(
+        redis_client,
+        cache_key,
+        [r.model_dump() for r in result],
+        ttl_seconds=3,
+    )
+    return result
 
 
 @router.get("/orders", response_model=list[TraderOrderSummaryResponse])

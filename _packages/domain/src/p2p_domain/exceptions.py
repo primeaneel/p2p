@@ -1,4 +1,4 @@
-"""Canonical domain/API error classes matching docs/API_CONTRACTS.md."""
+"""Canonical domain/API error classes."""
 
 from __future__ import annotations
 
