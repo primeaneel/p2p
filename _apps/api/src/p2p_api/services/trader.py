@@ -7,27 +7,40 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
+from p2p_domain.enums import (
+    AccountType,
+    LedgerDirection,
+    LedgerReferenceType,
+    OrderStatus,
+    OwnerType,
+)
 from p2p_domain.exceptions import (
     InsufficientBalanceError,
     InvalidOrderStateError,
     InvalidPayloadError,
     ResourceNotFoundError,
 )
-from p2p_domain.finance import ZERO_USDT, quantize_rub
+from p2p_domain.finance import ZERO_USDT, quantize_rub, quantize_usdt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from p2p_api.core.config import Settings
 from p2p_api.db.models import (
-    AccountType,
+    Dispute,
+    DisputeMessage,
     Order,
-    OrderStatus,
-    OwnerType,
+    Receipt,
+    ReceiptVerificationStatus,
     Trader,
     TraderBankAccount,
 )
 from p2p_api.services.audit import record_audit_log
-from p2p_api.services.ledger import get_or_create_account
+from p2p_api.services.ledger import (
+    LedgerLine,
+    get_or_create_account,
+    post_transaction,
+)
+from p2p_api.services.storage import S3ReceiptStorage
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,3 +341,139 @@ async def update_trader_telegram(
     await session.commit()
     await session.refresh(trader)
     return trader
+
+
+async def open_trader_dispute(
+    session: AsyncSession,
+    *,
+    settings: Settings,
+    trader_id: UUID,
+    order_id: UUID,
+    reason: str,
+    pdf_bytes: bytes,
+    mime_type: str = "application/pdf",
+    comment: str | None = None,
+) -> tuple[Dispute, Order, str]:
+    """Appeal an expired order as trader by providing bank receipt proof ([MVP] §4.2, docs/API_CONTRACTS.md)."""
+    if not pdf_bytes or not mime_type.startswith("application/pdf"):
+        raise InvalidPayloadError(
+            "A valid PDF receipt is required to appeal an expired order"
+        )
+
+    order = (
+        await session.execute(
+            select(Order).where(Order.id == order_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if order is None or order.trader_id != trader_id:
+        raise ResourceNotFoundError("Order not found or not assigned to trader")
+
+    if order.status not in (OrderStatus.EXPIRED.value, OrderStatus.ON_HOLD.value):
+        raise InvalidOrderStateError(
+            f"Trader can only open dispute on expired or on_hold orders, current status is '{order.status}'"
+        )
+
+    # Upload receipt to S3/MinIO
+    storage = S3ReceiptStorage(settings)
+    storage_key = await storage.upload_receipt_pdf(
+        order_id=order.id,
+        pdf_bytes=pdf_bytes,
+        mime_type=mime_type,
+    )
+    receipt_url = await storage.get_presigned_receipt_url(storage_key)
+
+    receipt = Receipt(
+        order_id=order.id,
+        mime_type=mime_type,
+        storage_key=storage_key,
+        verification_status=ReceiptVerificationStatus.PENDING.value,
+    )
+    session.add(receipt)
+
+    # Re-reserve trader escrow if available
+    trader_avail = await get_or_create_account(
+        session,
+        account_type=AccountType.TRADER_AVAILABLE,
+        owner_type=OwnerType.TRADER,
+        owner_id=trader_id,
+    )
+    trader_frozen = await get_or_create_account(
+        session,
+        account_type=AccountType.TRADER_FROZEN,
+        owner_type=OwnerType.TRADER,
+        owner_id=trader_id,
+    )
+    t_hold = min(trader_avail.balance_usdt, order.amount_usdt)
+    if t_hold > ZERO_USDT:
+        await post_transaction(
+            session,
+            lines=[
+                LedgerLine(trader_avail.id, LedgerDirection.DEBIT, t_hold),
+                LedgerLine(trader_frozen.id, LedgerDirection.CREDIT, t_hold),
+            ],
+            reference_type=LedgerReferenceType.DISPUTE,
+            reference_id=order.id,
+            idempotency_key=f"dispute:{order.id}:trader_re_reserve",
+        )
+
+    # Re-reserve user escrow if available
+    if order.user_id is not None:
+        user_avail = await get_or_create_account(
+            session,
+            account_type=AccountType.USER_AVAILABLE,
+            owner_type=OwnerType.USER,
+            owner_id=order.user_id,
+        )
+        user_frozen = await get_or_create_account(
+            session,
+            account_type=AccountType.USER_FROZEN,
+            owner_type=OwnerType.USER,
+            owner_id=order.user_id,
+        )
+        total_user_held = quantize_usdt(order.amount_usdt + order.platform_fee_usdt)
+        u_hold = min(user_avail.balance_usdt, total_user_held)
+        if u_hold > ZERO_USDT:
+            await post_transaction(
+                session,
+                lines=[
+                    LedgerLine(user_avail.id, LedgerDirection.DEBIT, u_hold),
+                    LedgerLine(user_frozen.id, LedgerDirection.CREDIT, u_hold),
+                ],
+                reference_type=LedgerReferenceType.DISPUTE,
+                reference_id=order.id,
+                idempotency_key=f"dispute:{order.id}:user_re_reserve",
+            )
+
+    order.status = OrderStatus.DISPUTE.value
+    dispute = Dispute(
+        order_id=order.id,
+        opened_by="trader",
+        reason=reason.strip(),
+        verdict=None,
+    )
+    session.add(dispute)
+    await session.flush()
+
+    if comment and comment.strip():
+        msg = DisputeMessage(
+            dispute_id=dispute.id,
+            sender_type="trader",
+            sender_id=str(trader_id),
+            message=comment.strip(),
+            attachment_storage_key=storage_key,
+        )
+        session.add(msg)
+
+    await record_audit_log(
+        session,
+        actor_type="trader",
+        actor_id=str(trader_id),
+        action="order.dispute_opened",
+        order_id=order.id,
+        trader_id=trader_id,
+        payload={"reason": reason, "receipt_storage_key": storage_key},
+    )
+    await session.commit()
+    await session.refresh(dispute)
+    await session.refresh(order)
+    return dispute, order, receipt_url

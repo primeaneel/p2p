@@ -84,6 +84,7 @@ async def parse_qr(
 
 
 @router.post("/estimate", response_model=EstimateOrderResponse)
+@router.post("/quote", response_model=EstimateOrderResponse)
 async def estimate_order(
     body: EstimateOrderRequest,
     redis_client: RedisDep,
@@ -105,6 +106,11 @@ async def estimate_order(
     )
 
 
+@router.post(
+    "",
+    response_model=UserOrderDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 @router.post(
     "/create",
     response_model=UserOrderDetailResponse,

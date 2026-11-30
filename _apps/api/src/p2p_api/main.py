@@ -17,6 +17,7 @@ from p2p_observability.logging import (
     get_current_trace_id,
 )
 from p2p_observability.telemetry import configure_telemetry, instrument_fastapi_and_db
+from p2p_rates import BybitRateStreamer, BybitStreamerConfig
 
 from p2p_api.api.health import router as health_router
 from p2p_api.api.schemas import ErrorDetail, ErrorEnvelope
@@ -33,7 +34,7 @@ from p2p_api.db.session import get_engine
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    """Manage startup telemetry and graceful shutdown of DB engine and Redis pool."""
+    """Manage startup telemetry, Bybit rate streamer, and graceful shutdown."""
     cfg: Settings = app.state.settings
     if cfg.otel_enabled:
         configure_telemetry(
@@ -44,8 +45,25 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             otel_enabled=cfg.otel_enabled,
         )
         instrument_fastapi_and_db(app, get_engine())
+
+    bybit_streamer: BybitRateStreamer | None = None
+    redis_client = get_redis_client()
+    if cfg.bybit_ws_enabled:
+        streamer_config = BybitStreamerConfig(
+            ws_url=cfg.bybit_ws_url,
+            symbol=cfg.bybit_ws_symbol,
+            ping_interval_seconds=cfg.bybit_ws_ping_interval_seconds,
+            cache_ttl_seconds=cfg.bybit_ws_cache_ttl_seconds,
+        )
+        bybit_streamer = BybitRateStreamer(redis_client, streamer_config)
+        bybit_streamer.start()
+
     yield
-    await get_redis_client().aclose()
+
+    if bybit_streamer is not None:
+        await bybit_streamer.stop()
+
+    await redis_client.aclose()
     await get_engine().dispose()
 
 

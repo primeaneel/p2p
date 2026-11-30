@@ -812,17 +812,30 @@ async def resolve_dispute(
             select(Order).where(Order.id == order_id).with_for_update()
         )
     ).scalar_one_or_none()
+    dispute = None
+    if order is None:
+        dispute = (
+            await session.execute(
+                select(Dispute).where(Dispute.id == order_id).with_for_update()
+            )
+        ).scalar_one_or_none()
+        if dispute is not None:
+            order = (
+                await session.execute(
+                    select(Order).where(Order.id == dispute.order_id).with_for_update()
+                )
+            ).scalar_one_or_none()
+    else:
+        dispute = (
+            await session.execute(
+                select(Dispute).where(Dispute.order_id == order.id).with_for_update()
+            )
+        ).scalar_one_or_none()
+
     if order is None:
         raise OrderNotFoundError()
-
     if order.trader_id is None:
         raise InvalidOrderStateError("Disputed order must have an assigned trader")
-
-    dispute = (
-        await session.execute(
-            select(Dispute).where(Dispute.order_id == order.id).with_for_update()
-        )
-    ).scalar_one_or_none()
     if dispute is None:
         raise InvalidOrderStateError("Dispute record does not exist")
 

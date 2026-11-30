@@ -8,7 +8,15 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from conftest import TestEnv, assert_ledger_zero_sum, make_valid_bank_pdf, sign_headers
-from p2p_api.db.models import Dispute, Merchant, Order, OrderStatus, OwnerType, Trader
+from p2p_api.db.models import (
+    Dispute,
+    Merchant,
+    Order,
+    OrderStatus,
+    OwnerType,
+    Trader,
+    User,
+)
 from p2p_domain.security import compute_totp
 from sqlalchemy import select
 
@@ -724,4 +732,74 @@ def test_trader_withdrawal_api_flow(test_env: TestEnv) -> None:
     assert len(rows) == 1
     assert rows[0]["withdrawal_id"] == w_data["withdrawal_id"]
 
+    assert_ledger_zero_sum(test_env.sync_session)
+
+
+def test_trader_dispute_on_expired_order(test_env: TestEnv) -> None:
+    trader = Trader(
+        id=uuid4(),
+        name="Trader Appeal",
+        api_key="tk_appeal_1",
+        is_online=True,
+    )
+    test_env.sync_session.add(trader)
+    test_env.sync_session.commit()
+
+    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    trader_headers = {"X-Trader-Key": trader.api_key}
+
+    test_env.client.post(
+        f"/v1/admin/traders/{trader.id}/deposit",
+        headers=admin_headers,
+        json={
+            "amount_usdt": "200.000000",
+            "account_type": "trader_available",
+            "idempotency_key": "dep-appeal-1",
+        },
+    )
+
+    # Create user order directly
+    user_row = User(
+        id=uuid4(),
+        telegram_id=777123456,
+        telegram_username="order_appeal_user",
+        role="user",
+    )
+    order = Order(
+        id=uuid4(),
+        user_id=user_row.id,
+        trader_id=trader.id,
+        status=OrderStatus.EXPIRED.value,
+        amount_rub=Decimal("3000.00"),
+        amount_usdt=Decimal("30.000000"),
+        platform_fee_usdt=Decimal("0.450000"),
+        trader_spread_usdt=Decimal("0.300000"),
+        rate_locked=Decimal("100.000000"),
+        qr_payload="https://qr.nspk.ru/AD1000APPEAL1?sum=300000",
+        qr_hash="hash_appeal_1",
+        expires_at=datetime.now(UTC),
+    )
+    test_env.sync_session.add_all([user_row, order])
+    test_env.sync_session.commit()
+
+    # Trader opens dispute on expired order with PDF attachment
+    pdf_bytes = b"%PDF-1.4 Fake bank statement..."
+    appeal_resp = test_env.client.post(
+        f"/v1/trader/orders/{order.id}/dispute",
+        headers=trader_headers,
+        data={
+            "reason": "Late SBP payment confirmed by bank receipt",
+            "comment": "Check attached",
+        },
+        files={"file": ("bank_receipt.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert appeal_resp.status_code == 201
+    appeal_data = appeal_resp.json()
+    assert appeal_data["status"] == "dispute"
+    assert appeal_data["reason"] == "Late SBP payment confirmed by bank receipt"
+    assert appeal_data["order_id"] == str(order.id)
+    assert appeal_data["evidence_url"] is not None
+
+    test_env.sync_session.refresh(order)
+    assert order.status == OrderStatus.DISPUTE.value
     assert_ledger_zero_sum(test_env.sync_session)

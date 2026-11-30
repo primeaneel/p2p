@@ -13,6 +13,7 @@ from p2p_domain.exceptions import InvalidPayloadError
 from p2p_api.api.deps import AuthTraderDep, DbSessionDep, RedisDep, SettingsDep
 from p2p_api.api.schemas import (
     DisputeMessageResponse,
+    OpenDisputeResponse,
     ReceiptSubmitResponse,
     SetupTotpResponse,
     TraderBankProfileRequest,
@@ -53,6 +54,7 @@ from p2p_api.services.trader import (
     list_order_pool,
     list_trader_bank_accounts,
     list_trader_orders,
+    open_trader_dispute,
     set_trader_shift,
     update_trader_telegram,
     upsert_trader_bank_account,
@@ -404,6 +406,42 @@ async def post_trader_dispute_message(
         trader_id=trader.id,
     )
     return to_dispute_message_response(msg)
+
+
+@router.post(
+    "/orders/{order_id}/dispute",
+    response_model=OpenDisputeResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_trader_dispute(
+    order_id: UUID,
+    trader: AuthTraderDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+    reason: Annotated[str, Form(min_length=3, max_length=500)],
+    file: Annotated[UploadFile, File()],
+    comment: Annotated[str | None, Form()] = None,
+) -> OpenDisputeResponse:
+    """Appeal an expired order with PDF bank receipt proof ([MVP] §4.2, docs/API_CONTRACTS.md)."""
+    pdf_bytes = await file.read()
+    dispute, order, receipt_url = await open_trader_dispute(
+        session,
+        settings=settings,
+        trader_id=trader.id,
+        order_id=order_id,
+        reason=reason,
+        pdf_bytes=pdf_bytes,
+        mime_type=file.content_type or "application/pdf",
+        comment=comment,
+    )
+    return OpenDisputeResponse(
+        dispute_id=dispute.id,
+        order_id=order.id,
+        status=order.status,
+        reason=dispute.reason,
+        evidence_url=receipt_url,
+        created_at=dispute.created_at,
+    )
 
 
 @router.post("/security/2fa/setup", response_model=SetupTotpResponse)

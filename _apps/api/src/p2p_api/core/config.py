@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     default_exchange_rate: Decimal = Field(default=Decimal("90.000000"))
     default_platform_spread: Decimal = Field(default=Decimal("2.500000"))
 
+    bybit_ws_enabled: bool = False
+    bybit_ws_url: str = "wss://stream.bybit.com/v5/public/spot"
+    bybit_ws_symbol: str = "USDTRUB"
+    bybit_ws_ping_interval_seconds: float = 20.0
+    bybit_ws_cache_ttl_seconds: int = 60
+
     min_withdrawal_usdt: Decimal = Field(default=Decimal("50.000000"))
     default_network_fee_usdt: Decimal = Field(default=Decimal("1.500000"))
     starter_min_order_rub: Decimal = Field(default=Decimal("1000.00"))

@@ -138,13 +138,21 @@ async def get_dispute_details(
     order = (
         await session.execute(select(Order).where(Order.id == order_id))
     ).scalar_one_or_none()
+    dispute = None
     if order is None:
-        raise ResourceNotFoundError("Order not found")
+        dispute = (
+            await session.execute(select(Dispute).where(Dispute.id == order_id))
+        ).scalar_one_or_none()
+        if dispute is not None:
+            order = (
+                await session.execute(select(Order).where(Order.id == dispute.order_id))
+            ).scalar_one_or_none()
+    else:
+        dispute = (
+            await session.execute(select(Dispute).where(Dispute.order_id == order.id))
+        ).scalar_one_or_none()
 
-    dispute = (
-        await session.execute(select(Dispute).where(Dispute.order_id == order.id))
-    ).scalar_one_or_none()
-    if dispute is None:
+    if order is None or dispute is None:
         raise ResourceNotFoundError("Dispute not found")
 
     receipts = list(
