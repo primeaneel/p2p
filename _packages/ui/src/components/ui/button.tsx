@@ -9,20 +9,24 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90",
-        destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
+        default:
+          "bg-white/[0.06] border border-white/20 text-foreground backdrop-blur-md shadow-[inset_0_1px_1px_rgba(255,255,255,0.16)] hover:bg-white/[0.12] active:scale-[0.99]",
+        destructive:
+          "bg-red-500/15 border border-red-500/35 text-red-500 backdrop-blur-md hover:bg-red-500/25 active:scale-[0.99]",
         outline:
-          "border border-white/20 bg-white/5 text-foreground hover:bg-white/10 backdrop-blur-md",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost: "hover:bg-white/10 text-foreground",
+          "border border-white/15 bg-transparent text-foreground hover:bg-white/[0.06] backdrop-blur-md",
+        secondary:
+          "bg-white/[0.04] border border-white/15 text-foreground backdrop-blur-md shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] hover:bg-white/[0.09] active:scale-[0.99]",
+        ghost: "hover:bg-white/[0.06] text-foreground/75 hover:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
-        glass: "glass-surface text-foreground hover:bg-white/15 active:scale-[0.99]",
+        glass:
+          "bg-white/[0.04] border border-white/15 text-foreground backdrop-blur-md shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] hover:bg-white/[0.1] active:scale-[0.99]",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-8 rounded-lg px-3 text-xs",
-        lg: "h-11 rounded-xl px-6 text-base",
-        icon: "size-9",
+        default: "h-11 px-5 py-2.5",
+        sm: "h-9 rounded-xl px-4 text-xs",
+        lg: "h-12 rounded-2xl px-7 text-base",
+        icon: "size-10",
       },
     },
     defaultVariants: {

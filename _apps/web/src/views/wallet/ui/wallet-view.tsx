@@ -16,6 +16,7 @@ import {
   CardTitle,
   Input,
   Label,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -27,12 +28,15 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { TotpSetupCard } from "@/features/totp-2fa";
+import { WalletCryptoPayAndWhitelist } from "@/features/wallet-cryptopay";
+import { paginateItems, PaginationControls } from "@/shared/ui/pagination-controls";
 
 export function WalletView() {
   const { t } = useTranslation();
   const [targetAddress, setTargetAddress] = React.useState("");
   const [amountUsdt, setAmountUsdt] = React.useState("10.000000");
   const [totpCode, setTotpCode] = React.useState("");
+  const [withdrawalsPage, setWithdrawalsPage] = React.useState(1);
 
   const balancesQuery = useGetWalletBalancesV1WalletBalancesGet();
   const withdrawalsQuery = useGetWalletWithdrawalsV1WalletWithdrawalsGet();
@@ -63,6 +67,13 @@ export function WalletView() {
     });
   };
 
+  const withdrawalsList = withdrawalsQuery.data ?? [];
+  const {
+    pageItems: pagedWithdrawals,
+    totalPages: totalWithdrawalPages,
+    safePage: safeWithdrawalPage,
+  } = paginateItems(withdrawalsList, withdrawalsPage, 5);
+
   return (
     <div className="space-y-6">
       <div className="space-y-1">
@@ -76,7 +87,11 @@ export function WalletView() {
             <CardTitle>{t("wallet.available")}</CardTitle>
           </CardHeader>
           <CardContent className="text-2xl font-bold text-emerald-300">
-            {balancesQuery.data?.available_usdt ?? "0.000000"} USDT
+            {balancesQuery.isLoading ? (
+              <Skeleton className="h-8 w-40" />
+            ) : (
+              `${balancesQuery.data?.available_usdt ?? "0.000000"} USDT`
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -84,7 +99,11 @@ export function WalletView() {
             <CardTitle>{t("wallet.frozen")}</CardTitle>
           </CardHeader>
           <CardContent className="text-2xl font-bold text-amber-300">
-            {balancesQuery.data?.frozen_usdt ?? "0.000000"} USDT
+            {balancesQuery.isLoading ? (
+              <Skeleton className="h-8 w-40" />
+            ) : (
+              `${balancesQuery.data?.frozen_usdt ?? "0.000000"} USDT`
+            )}
           </CardContent>
         </Card>
       </div>
@@ -102,11 +121,15 @@ export function WalletView() {
           </Button>
         </CardHeader>
         <CardContent>
-          <p className="font-mono text-sm text-sky-300">
-            {depositAddressMutation.data?.address ??
-              balancesQuery.data?.deposit_trc20_address ??
-              t("common.noData")}
-          </p>
+          {balancesQuery.isLoading ? (
+            <Skeleton className="h-5 w-64" />
+          ) : (
+            <p className="font-mono text-sm text-sky-300">
+              {depositAddressMutation.data?.address ??
+                balancesQuery.data?.deposit_trc20_address ??
+                t("common.noData")}
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -155,32 +178,47 @@ export function WalletView() {
 
       <TotpSetupCard />
 
+      <WalletCryptoPayAndWhitelist onBalanceChanged={() => void balancesQuery.refetch()} />
+
       <Card>
         <CardHeader>
           <CardTitle>{t("wallet.withdrawals")}</CardTitle>
         </CardHeader>
         <CardContent>
-          {withdrawalsQuery.data && withdrawalsQuery.data.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("wallet.toAddress")}</TableHead>
-                  <TableHead>{t("common.amountUsdt")}</TableHead>
-                  <TableHead>{t("common.status")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {withdrawalsQuery.data.map((w) => (
-                  <TableRow key={w.withdrawal_id}>
-                    <TableCell className="font-mono text-xs">{w.target_address}</TableCell>
-                    <TableCell>{w.amount_usdt} USDT</TableCell>
-                    <TableCell>
-                      <Badge>{w.status}</Badge>
-                    </TableCell>
+          {withdrawalsQuery.isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : pagedWithdrawals.length > 0 ? (
+            <div className="space-y-3">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("wallet.toAddress")}</TableHead>
+                    <TableHead>{t("common.amountUsdt")}</TableHead>
+                    <TableHead>{t("common.status")}</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {pagedWithdrawals.map((w) => (
+                    <TableRow key={w.withdrawal_id}>
+                      <TableCell className="font-mono text-xs">{w.target_address}</TableCell>
+                      <TableCell>{w.amount_usdt} USDT</TableCell>
+                      <TableCell>
+                        <Badge>{w.status}</Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <PaginationControls
+                page={safeWithdrawalPage}
+                totalPages={totalWithdrawalPages}
+                totalItems={withdrawalsList.length}
+                onPageChange={setWithdrawalsPage}
+              />
+            </div>
           ) : (
             <p className="text-sm text-slate-400">{t("common.noData")}</p>
           )}

@@ -21,6 +21,25 @@ export interface OrderCardProps {
 
 const ACTIVE_TTL_STATUSES = new Set(["created", "processing", "awaiting_receipt"]);
 
+function getStatusVariant(
+  status: string,
+): "default" | "success" | "warning" | "destructive" | "secondary" {
+  switch (status.toLowerCase()) {
+    case "paid":
+      return "success";
+    case "awaiting_receipt":
+    case "dispute":
+    case "disputed":
+      return "warning";
+    case "cancelled":
+    case "expired":
+    case "failed":
+      return "destructive";
+    default:
+      return "default";
+  }
+}
+
 export function OrderCard({
   orderId,
   status,
@@ -32,15 +51,18 @@ export function OrderCard({
   action,
 }: OrderCardProps) {
   const { t } = useTranslation();
-  const showTtl = Boolean(expiresAt) && ACTIVE_TTL_STATUSES.has(status.toLowerCase());
+  const normalizedStatus = status.toLowerCase();
+  const showTtl = Boolean(expiresAt) && ACTIVE_TTL_STATUSES.has(normalizedStatus);
 
   return (
-    <div className="space-y-3 rounded-xl border border-white/10 bg-white/5 p-4 backdrop-blur-md">
+    <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-md">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs text-slate-300">{orderId}</span>
-            <Badge>{status}</Badge>
+            <span className="font-mono text-xs text-white/70">{orderId}</span>
+            <Badge variant={getStatusVariant(normalizedStatus)}>
+              {t(`orderStatus.${normalizedStatus}`, { defaultValue: status })}
+            </Badge>
             {showTtl && <OrderTtlTimer expiresAt={expiresAt} />}
           </div>
           <p className="text-sm text-white">

@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  getListOrdersEndpointV1UserOrdersGetQueryKey,
   useCancelOrderEndpointV1UserOrdersOrderIdCancelPost,
   useCreateOrderEndpointV1UserOrdersCreatePost,
   useEstimateOrderV1UserOrdersQuotePost,
   useListOrdersEndpointV1UserOrdersGet,
   useParseQrV1UserOrdersParseQrPost,
 } from "@generated/endpoints/user/user";
+import type { UserOrderDetailResponse } from "@generated/model";
 import {
   Alert,
   Button,
@@ -18,20 +20,27 @@ import {
   Label,
   Skeleton,
 } from "@p2p/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { OrderCard } from "@/entities/order";
 import { OrderDisputeDialog } from "@/features/order-dispute";
 import { QrScanner } from "@/features/qr-scanner";
+import { useDebouncedValue, useThrottledCallback } from "@/shared/lib/timing";
+import { paginateItems, PaginationControls } from "@/shared/ui/pagination-controls";
 
 const ACTIVE_ORDER_STATUSES = new Set(["created", "processing", "awaiting_receipt"]);
 const CANCELLABLE_STATUSES = new Set(["created", "processing"]);
 
 export function UserView() {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [qrPayload, setQrPayload] = React.useState("");
   const [amountRub, setAmountRub] = React.useState("1500.00");
+  const [orderSearch, setOrderSearch] = React.useState("");
+  const [ordersPage, setOrdersPage] = React.useState(1);
+  const debouncedSearch = useDebouncedValue(orderSearch, 300);
 
   const ordersQuery = useListOrdersEndpointV1UserOrdersGet(undefined, {
     query: {
@@ -61,11 +70,55 @@ export function UserView() {
   });
   const cancelMutation = useCancelOrderEndpointV1UserOrdersOrderIdCancelPost({
     mutation: {
-      onSuccess: () => {
-        void ordersQuery.refetch();
+      onMutate: async ({ orderId }) => {
+        const queryKey = getListOrdersEndpointV1UserOrdersGetQueryKey();
+        await queryClient.cancelQueries({ queryKey });
+        const previous = queryClient.getQueryData<UserOrderDetailResponse[]>(queryKey);
+        if (previous) {
+          queryClient.setQueryData<UserOrderDetailResponse[]>(
+            queryKey,
+            previous.map((o) => (o.order_id === orderId ? { ...o, status: "cancelled" } : o)),
+          );
+        }
+        return { previous };
+      },
+      onError: (_err, _vars, context) => {
+        if (context?.previous) {
+          queryClient.setQueryData(
+            getListOrdersEndpointV1UserOrdersGetQueryKey(),
+            context.previous,
+          );
+        }
+      },
+      onSettled: () => {
+        void queryClient.invalidateQueries({
+          queryKey: getListOrdersEndpointV1UserOrdersGetQueryKey(),
+        });
       },
     },
   });
+
+  const throttledRefresh = useThrottledCallback(() => {
+    void ordersQuery.refetch();
+  }, 1000);
+
+  const filteredOrders = React.useMemo(() => {
+    const list = ordersQuery.data ?? [];
+    const q = debouncedSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (o) =>
+        o.order_id.toLowerCase().includes(q) ||
+        o.status.toLowerCase().includes(q) ||
+        o.amount_rub.toLowerCase().includes(q),
+    );
+  }, [ordersQuery.data, debouncedSearch]);
+
+  const {
+    pageItems: pagedOrders,
+    totalPages: totalOrderPages,
+    safePage: safeOrderPage,
+  } = paginateItems(filteredOrders, ordersPage, 5);
 
   const handleQrDetected = React.useCallback(
     (payload: string) => {
@@ -190,11 +243,22 @@ export function UserView() {
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-2">
           <CardTitle>{t("user.ordersList")}</CardTitle>
-          <Button variant="ghost" size="sm" onClick={() => void ordersQuery.refetch()}>
-            {t("common.refresh")}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Input
+              value={orderSearch}
+              onChange={(e) => {
+                setOrderSearch(e.target.value);
+                setOrdersPage(1);
+              }}
+              placeholder={t("common.searchPlaceholder")}
+              className="h-8 w-44 text-xs"
+            />
+            <Button variant="ghost" size="sm" onClick={throttledRefresh}>
+              {t("common.refresh")}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           {ordersQuery.isLoading ? (
@@ -202,9 +266,9 @@ export function UserView() {
               <Skeleton className="h-16 w-full" />
               <Skeleton className="h-16 w-full" />
             </div>
-          ) : ordersQuery.data && ordersQuery.data.length > 0 ? (
+          ) : pagedOrders.length > 0 ? (
             <div className="space-y-3">
-              {ordersQuery.data.map((order) => (
+              {pagedOrders.map((order) => (
                 <OrderCard
                   key={order.order_id}
                   orderId={order.order_id}
@@ -238,6 +302,12 @@ export function UserView() {
                   }
                 />
               ))}
+              <PaginationControls
+                page={safeOrderPage}
+                totalPages={totalOrderPages}
+                totalItems={filteredOrders.length}
+                onPageChange={setOrdersPage}
+              />
             </div>
           ) : (
             <p className="text-sm text-slate-400">{t("common.noData")}</p>

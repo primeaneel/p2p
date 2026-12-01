@@ -5,7 +5,9 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export const API_BASE_URL =
+  (typeof process !== "undefined" ? process.env.NEXT_PUBLIC_API_URL : undefined) ??
+  "http://localhost:8000";
 
 const AUTH_CHANGED_EVENT = "p2p-auth-changed";
 const ACCESS_TOKEN_KEY = "p2p_access_token";

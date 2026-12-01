@@ -385,14 +385,17 @@
     PDF-чека по presigned URL;
   - Интерактивный диалог открытия спора и чат спора (`/v1/user/orders/{order_id}/dispute`,
     `/v1/user/orders/{order_id}/dispute/messages`) в `OrderDisputeDialog`.
-- [ ] **Этап 3 — Расширенное рабочее место трейдера и админ-арбитраж**:
+- [x] **Этап 3 — Расширенное рабочее место трейдера и админ-арбитраж (Выполнено)**:
   - Загрузка банковского PDF-чека (`multipart/form-data` на `/v1/trader/orders/{order_id}/receipt`)
-    с предпросмотром;
-  - Управление банковскими профилями и суточными лимитами (`/v1/trader/banks`);
-  - Split-screen центр арбитража администратора (`/v1/admin/disputes/{order_id}`) с вынесением
-    вердикта, управлением белыми списками и мониторингом `audit_logs`.
-- [ ] **Этап 4 — Тестирование и UX-полировка**:
-  - E2E-тесты (`Playwright`) для критических пользовательских сценариев (`ru` / `en`, создание
-    ордера, смена трейдера);
-  - Адаптивная мобильная навигация (bottom glass bar) и уведомления в реальном времени (polling /
-    SSE).
+    с предпросмотром (`TraderReceiptUploadDialog`);
+  - Управление банковскими профилями и суточными лимитами (`/v1/trader/banks`) и белым списком
+    TRC-20 (`TraderBanksCard`);
+  - Split-screen центр арбитража администратора (`/v1/admin/disputes/{order_id}`,
+    `AdminDisputeSplitScreen`) с вынесением вердикта и мониторингом `audit_logs`.
+- [x] **Этап 4 — Тестирование и UX-полировка (Выполнено)**:
+  - Unit и RTL-тесты критической клиентской логики (`Vitest` + `@testing-library/react`:
+    refresh-interceptor, `OrderTtlTimer`, `TotpSetupCard`, `OrderDisputeDialog`);
+  - E2E-тесты (`Playwright` в `e2e/critical-flows.spec.ts`) для критических пользовательских
+    сценариев (`ru` / `en`, создание ордера, смена трейдера);
+  - Адаптивная мобильная навигация (`AppShell` bottom glass bar) и уведомления в реальном времени
+    (`LiveNotificationsBar`).
