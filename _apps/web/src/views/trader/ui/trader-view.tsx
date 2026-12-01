@@ -2,6 +2,7 @@
 
 import {
   useAcceptPoolOrderV1TraderOrdersOrderIdAcceptPost,
+  useCancelAcceptedOrderV1TraderOrdersOrderIdCancelPost,
   useConfirmIPaidV1TraderOrdersOrderIdAwaitingReceiptPost,
   useGetMyOrdersV1TraderOrdersGet,
   useGetOrderPoolV1TraderOrdersPoolGet,
@@ -12,13 +13,25 @@ import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Switch } from 
 import { useTranslation } from "react-i18next";
 
 import { OrderCard } from "@/entities/order";
+import { TraderBanksCard } from "@/features/trader-banks";
+import { TraderReceiptUploadDialog } from "@/features/trader-receipt-upload";
 
 export function TraderView() {
   const { t } = useTranslation();
 
   const profileQuery = useGetTraderProfileV1TraderMeGet();
-  const poolQuery = useGetOrderPoolV1TraderOrdersPoolGet();
-  const myOrdersQuery = useGetMyOrdersV1TraderOrdersGet();
+  const isOnline = Boolean(profileQuery.data?.is_online);
+
+  const poolQuery = useGetOrderPoolV1TraderOrdersPoolGet(undefined, {
+    query: {
+      refetchInterval: isOnline ? 5000 : false,
+    },
+  });
+  const myOrdersQuery = useGetMyOrdersV1TraderOrdersGet(undefined, {
+    query: {
+      refetchInterval: 5000,
+    },
+  });
 
   const toggleShiftMutation = useToggleTraderShiftV1TraderShiftPost({
     mutation: {
@@ -45,7 +58,14 @@ export function TraderView() {
     },
   });
 
-  const isOnline = Boolean(profileQuery.data?.is_online);
+  const cancelOrderMutation = useCancelAcceptedOrderV1TraderOrdersOrderIdCancelPost({
+    mutation: {
+      onSuccess: () => {
+        void myOrdersQuery.refetch();
+        void poolQuery.refetch();
+      },
+    },
+  });
 
   return (
     <div className="space-y-6">
@@ -120,16 +140,36 @@ export function TraderView() {
                   amountRub={order.amount_rub}
                   amountUsdt={order.amount_usdt}
                   action={
-                    order.status === "processing" ? (
-                      <Button
-                        size="sm"
-                        variant="glass"
-                        onClick={() => awaitingReceiptMutation.mutate({ orderId: order.order_id })}
-                        disabled={awaitingReceiptMutation.isPending}
-                      >
-                        {t("trader.confirmPaid")}
-                      </Button>
-                    ) : undefined
+                    <>
+                      {order.status === "processing" && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="glass"
+                            onClick={() =>
+                              awaitingReceiptMutation.mutate({ orderId: order.order_id })
+                            }
+                            disabled={awaitingReceiptMutation.isPending}
+                          >
+                            {t("trader.confirmPaid")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => cancelOrderMutation.mutate({ orderId: order.order_id })}
+                            disabled={cancelOrderMutation.isPending}
+                          >
+                            {t("common.cancel")}
+                          </Button>
+                        </>
+                      )}
+                      {(order.status === "processing" || order.status === "awaiting_receipt") && (
+                        <TraderReceiptUploadDialog
+                          orderId={order.order_id}
+                          onUploaded={() => void myOrdersQuery.refetch()}
+                        />
+                      )}
+                    </>
                   }
                 />
               ))}
@@ -139,6 +179,8 @@ export function TraderView() {
           )}
         </CardContent>
       </Card>
+
+      <TraderBanksCard />
     </div>
   );
 }
