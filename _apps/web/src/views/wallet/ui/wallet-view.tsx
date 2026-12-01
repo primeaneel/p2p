@@ -27,6 +27,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { TotpSetupCard } from "@/features/totp-2fa";
+import { WalletCryptoPayAndWhitelist } from "@/features/wallet-cryptopay";
 
 export function WalletView() {
   const { t } = useTranslation();
@@ -154,6 +155,8 @@ export function WalletView() {
       </Card>
 
       <TotpSetupCard />
+
+      <WalletCryptoPayAndWhitelist onBalanceChanged={() => void balancesQuery.refetch()} />
 
       <Card>
         <CardHeader>

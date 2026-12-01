@@ -124,7 +124,16 @@
     "twoFaEnabled": "2FA has been enabled for your account.",
     "twoFaVerifyLabel": "Verify existing 2FA code",
     "twoFaVerifyBtn": "Verify Code",
-    "twoFaVerifySuccess": "2FA code is valid."
+    "twoFaVerifySuccess": "2FA code is valid.",
+    "cryptoPayTitle": "Telegram Crypto Pay (@send)",
+    "cryptoPaySubtitle": "Instant USDT deposit invoices and payouts via Telegram Crypto Pay.",
+    "cryptoPayDepositTab": "Deposit Invoice",
+    "cryptoPayPayoutTab": "Instant Payout",
+    "cryptoPayDesc": "Comment (optional)",
+    "createInvoiceBtn": "Create Invoice",
+    "payInTelegram": "Pay in Telegram",
+    "cryptoPayPayoutBtn": "Send Payout",
+    "whitelistSubtitle": "Set your trusted TRC-20 address for user withdrawals."
   },
   "trader": {
     "title": "Trader Workspace",
@@ -172,7 +181,29 @@
     "auditAction": "Action",
     "auditActor": "Actor",
     "pnl": "Platform P&L Report",
-    "settings": "Platform Settings"
+    "settings": "Platform Settings",
+    "tradersTitle": "Traders Management",
+    "traderName": "Trader",
+    "spreadRate": "Spread Rate",
+    "action": "Action",
+    "banned": "Banned",
+    "ban": "Ban",
+    "unban": "Unban",
+    "spreadPlatform": "Platform Spread",
+    "serviceFeeRate": "Service Fee Rate",
+    "traderRewardRate": "Trader Reward Rate",
+    "minOrderRub": "Min Order (RUB)",
+    "maxOrderRub": "Max Order (RUB)",
+    "saveSettings": "Save Settings",
+    "withdrawalsTitle": "Withdrawals Management",
+    "autoPayout": "Auto-Payout",
+    "confirm": "Confirm",
+    "reject": "Reject",
+    "energyTitle": "Tron Energy & Fee Station",
+    "energySubtitle": "Monitor Hot Wallet TRX/Energy/Bandwidth and rent Tron Energy.",
+    "energyAmount": "Energy",
+    "energyHours": "Hours",
+    "rentEnergyBtn": "Rent Energy"
   },
   "notifications": {
     "orderUpdated": "Order status updated"

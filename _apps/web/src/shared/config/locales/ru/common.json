@@ -124,7 +124,16 @@
     "twoFaEnabled": "2FA успешно включена для вашего аккаунта.",
     "twoFaVerifyLabel": "Проверить действующий код 2FA",
     "twoFaVerifyBtn": "Проверить код",
-    "twoFaVerifySuccess": "Код 2FA подтверждён."
+    "twoFaVerifySuccess": "Код 2FA подтверждён.",
+    "cryptoPayTitle": "Telegram Crypto Pay (@send)",
+    "cryptoPaySubtitle": "Мгновенные инвойсы на пополнение и выплаты USDT через Telegram Crypto Pay.",
+    "cryptoPayDepositTab": "Пополнить (Инвойс)",
+    "cryptoPayPayoutTab": "Мгновенная выплата",
+    "cryptoPayDesc": "Комментарий (опционально)",
+    "createInvoiceBtn": "Создать инвойс",
+    "payInTelegram": "Оплатить в Telegram",
+    "cryptoPayPayoutBtn": "Отправить выплату",
+    "whitelistSubtitle": "Укажите доверенный адрес TRC-20 для выводов пользователя."
   },
   "trader": {
     "title": "Кабинет трейдера",
@@ -172,7 +181,29 @@
     "auditAction": "Действие",
     "auditActor": "Инициатор",
     "pnl": "Отчёт P&L платформы",
-    "settings": "Настройки платформы"
+    "settings": "Настройки платформы",
+    "tradersTitle": "Управление трейдерами",
+    "traderName": "Трейдер",
+    "spreadRate": "Спред",
+    "action": "Действие",
+    "banned": "Заблокирован",
+    "ban": "Заблокировать",
+    "unban": "Разблокировать",
+    "spreadPlatform": "Спред платформы",
+    "serviceFeeRate": "Комиссия сервиса",
+    "traderRewardRate": "Награда трейдера",
+    "minOrderRub": "Мин. ордер (RUB)",
+    "maxOrderRub": "Макс. ордер (RUB)",
+    "saveSettings": "Сохранить настройки",
+    "withdrawalsTitle": "Управление выводами",
+    "autoPayout": "Автовыплата",
+    "confirm": "Подтвердить",
+    "reject": "Отклонить",
+    "energyTitle": "Tron Energy и Fee Station",
+    "energySubtitle": "Мониторинг TRX/Energy/Bandwidth Hot Wallet и аренда энергии Tron.",
+    "energyAmount": "Энергия",
+    "energyHours": "Часы",
+    "rentEnergyBtn": "Арендовать энергию"
   },
   "notifications": {
     "orderUpdated": "Статус ордера обновлён"

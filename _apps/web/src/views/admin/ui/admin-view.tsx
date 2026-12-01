@@ -3,7 +3,6 @@
 import {
   useGetDisputesQueueV1AdminDisputesGet,
   useGetMaintenanceStatusV1AdminMaintenanceGet,
-  useGetSettingsEndpointV1AdminSettingsGet,
   useReadAuditLogsV1AdminAuditLogsGet,
   useReadPlatformPnlV1AdminReportsPnlGet,
   useToggleMaintenanceStatusV1AdminMaintenancePost,
@@ -27,13 +26,16 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { AdminDisputeSplitScreen } from "@/features/admin-dispute-center";
+import { AdminEnergyCard } from "@/features/admin-energy";
+import { AdminSettingsCard } from "@/features/admin-settings";
+import { AdminTradersCard } from "@/features/admin-traders";
+import { AdminWithdrawalsCard } from "@/features/admin-withdrawals";
 
 export function AdminView() {
   const { t } = useTranslation();
   const [selectedOrderId, setSelectedOrderId] = React.useState<string | null>(null);
 
   const maintenanceQuery = useGetMaintenanceStatusV1AdminMaintenanceGet();
-  const settingsQuery = useGetSettingsEndpointV1AdminSettingsGet();
   const disputesQuery = useGetDisputesQueueV1AdminDisputesGet();
   const pnlQuery = useReadPlatformPnlV1AdminReportsPnlGet();
   const auditLogsQuery = useReadAuditLogsV1AdminAuditLogsGet();
@@ -90,20 +92,7 @@ export function AdminView() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("admin.settings")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {settingsQuery.data ? (
-              <pre className="overflow-x-auto text-xs text-slate-200">
-                {JSON.stringify(settingsQuery.data, null, 2)}
-              </pre>
-            ) : (
-              <p className="text-sm text-slate-400">{t("common.noData")}</p>
-            )}
-          </CardContent>
-        </Card>
+        <AdminSettingsCard />
       </div>
 
       <Card>
@@ -151,6 +140,12 @@ export function AdminView() {
           onResolved={() => void disputesQuery.refetch()}
         />
       )}
+
+      <AdminTradersCard />
+
+      <AdminWithdrawalsCard />
+
+      <AdminEnergyCard />
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
