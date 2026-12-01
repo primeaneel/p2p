@@ -5,9 +5,9 @@ export default defineConfig({
   "*.{json,jsonc,md,mdx,yml,yaml,toml,html}": ["oxfmt --write"],
 
   "*.py": [
-    "uv lock",
     "uv run ruff format",
     "uv run ruff check --fix",
+    () => "uv lock",
     () => "uv run ty check",
     () => "uv run pytest",
   ],

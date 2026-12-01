@@ -70,6 +70,10 @@ vi.mock("@generated/endpoints/admin/admin", () => ({
     isSuccess: false,
     isError: false,
   }),
+  useAdminRedeliverOrderWebhookV1AdminOrdersOrderIdWebhooksRedeliverPost: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 describe("AdminDisputeSplitScreen", () => {

@@ -85,17 +85,17 @@ export function HomeView() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-12">
+    <div className="space-y-8">
+      <div className="grid gap-8 lg:grid-cols-12">
         {/* Left Column: Balance + Quick Exchange */}
-        <div className="space-y-6 lg:col-span-5">
+        <div className="space-y-8 lg:col-span-5">
           <Card>
-            <CardHeader className="flex flex-row items-start justify-between gap-2">
+            <CardHeader className="flex flex-row items-start justify-between gap-4">
               <div>
-                <CardDescription>{t("wallet.available")}</CardDescription>
-                <CardTitle className="mt-1 text-3xl font-bold tracking-tight text-white">
+                <CardDescription className="text-white/40">{t("wallet.available")}</CardDescription>
+                <CardTitle className="mt-2 text-3xl font-bold tracking-tight text-white">
                   {balancesQuery.isLoading ? (
-                    <Skeleton className="h-9 w-40" />
+                    <Skeleton className="h-9 w-44" />
                   ) : (
                     `${balancesQuery.data?.available_usdt ?? "0.000000"} USDT`
                   )}
@@ -105,7 +105,7 @@ export function HomeView() {
                 {health.isSuccess ? t("home.live") : t("home.offline")}
               </Badge>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <Button asChild variant="default" className="w-full">
                   <Link href={`/${locale}/wallet`}>{t("home.depositAction")}</Link>
@@ -123,12 +123,16 @@ export function HomeView() {
           <Card>
             <CardHeader>
               <CardTitle>{t("home.quickQuoteTitle")}</CardTitle>
-              <CardDescription>{t("home.quickQuoteSubtitle")}</CardDescription>
+              <CardDescription className="text-white/40">
+                {t("home.quickQuoteSubtitle")}
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleQuote} className="space-y-3">
-                <div className="space-y-1">
-                  <Label htmlFor="home-quote-rub">{t("common.amountRub")}</Label>
+              <form onSubmit={handleQuote} className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="home-quote-rub" className="text-white/60">
+                    {t("common.amountRub")}
+                  </Label>
                   <Input
                     id="home-quote-rub"
                     value={amountRub}
@@ -136,16 +140,16 @@ export function HomeView() {
                     required
                   />
                 </div>
-                <div className="flex items-center justify-center py-1 text-slate-400">
+                <div className="flex items-center justify-center py-1 text-white/40">
                   <ArrowDownUp className="size-4" />
                 </div>
-                <div className="rounded-xl border border-white/10 bg-slate-950/50 px-3.5 py-2.5 text-sm">
-                  <span className="text-xs text-slate-400">{t("common.amountUsdt")}: </span>
+                <div className="rounded-xl border border-white/5 bg-black/40 px-4 py-3 text-sm">
+                  <span className="text-xs text-white/40">{t("common.amountUsdt")}: </span>
                   <span className="font-mono font-semibold text-cyan-300">
                     {quoteMutation.data?.total_user_usdt ?? "—"} USDT
                   </span>
                   {quoteMutation.data?.rate_locked && (
-                    <span className="ml-2 text-xs text-slate-400">
+                    <span className="ml-2 text-xs text-white/40">
                       ({t("common.rate")}: {quoteMutation.data.rate_locked})
                     </span>
                   )}
@@ -164,12 +168,14 @@ export function HomeView() {
         </div>
 
         {/* Right Column: Active Processing + Workspace Modules */}
-        <div className="space-y-6 lg:col-span-7">
+        <div className="space-y-8 lg:col-span-7">
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardHeader className="flex flex-row items-center justify-between gap-4">
               <div>
                 <CardTitle>{t("home.activeProcessingTitle")}</CardTitle>
-                <CardDescription>{t("home.activeProcessingSubtitle")}</CardDescription>
+                <CardDescription className="text-white/40">
+                  {t("home.activeProcessingSubtitle")}
+                </CardDescription>
               </div>
               <Button asChild size="sm" variant="glass">
                 <Link href={`/${locale}/user`}>{t("nav.user")}</Link>
@@ -177,7 +183,7 @@ export function HomeView() {
             </CardHeader>
             <CardContent>
               {ordersQuery.isLoading ? (
-                <div className="space-y-2">
+                <div className="space-y-3">
                   <Skeleton className="h-12 w-full" />
                   <Skeleton className="h-12 w-full" />
                 </div>
@@ -194,12 +200,12 @@ export function HomeView() {
                   <TableBody>
                     {ordersQuery.data.slice(0, 5).map((order) => (
                       <TableRow key={order.order_id}>
-                        <TableCell className="font-mono text-xs">
+                        <TableCell className="font-mono text-xs text-white/70">
                           {order.order_id.slice(0, 12)}
                         </TableCell>
                         <TableCell>{order.amount_rub} RUB</TableCell>
                         <TableCell>{order.total_user_usdt} USDT</TableCell>
-                        <TableCell className="min-w-36 space-y-1">
+                        <TableCell className="min-w-36 space-y-1.5">
                           <Badge>{order.status}</Badge>
                           <OrderFsmProgress status={order.status} />
                         </TableCell>
@@ -208,28 +214,28 @@ export function HomeView() {
                   </TableBody>
                 </Table>
               ) : (
-                <p className="text-sm text-slate-400">{t("common.noData")}</p>
+                <p className="text-sm text-white/40">{t("common.noData")}</p>
               )}
             </CardContent>
           </Card>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-6 sm:grid-cols-2">
             {modules.map((mod) => {
               const Icon = mod.icon;
               return (
                 <Link key={mod.href} href={mod.href} className="group block">
-                  <Card className="h-full transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-cyan-400/40">
+                  <Card className="h-full transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-cyan-400/30">
                     <CardHeader className="flex flex-row items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <span className="inline-flex size-9 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-400/15 text-cyan-300">
+                        <span className="inline-flex size-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-cyan-300">
                           <Icon className="size-4" />
                         </span>
                         <CardTitle className="text-base">{mod.title}</CardTitle>
                       </div>
-                      <ArrowRight className="size-4 text-slate-400 transition-transform group-hover:translate-x-1 group-hover:text-cyan-300" />
+                      <ArrowRight className="size-4 text-white/40 transition-transform group-hover:translate-x-1 group-hover:text-cyan-300" />
                     </CardHeader>
                     <CardContent>
-                      <CardDescription>{mod.desc}</CardDescription>
+                      <CardDescription className="text-white/40">{mod.desc}</CardDescription>
                     </CardContent>
                   </Card>
                 </Link>

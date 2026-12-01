@@ -41,6 +41,9 @@ importers:
       axios:
         specifier: 1.21.1
         version: 1.21.1(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+      geist:
+        specifier: 1.9.2
+        version: 1.9.2(next@16.4.6(@babel/core@7.29.16(supports-color@7.2.0))(@playwright/test@1.65.1)(@types/node@26.6.11)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))
       i18next:
         specifier: 27.2.10
         version: 27.2.10(typescript@7.0.2)
@@ -64,13 +67,13 @@ importers:
         specifier: 1.65.1
         version: 1.65.1
       '@storybook/react-vite':
-        specifier: ^10.6.9
+        specifier: 10.6.9
         version: 10.6.9(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(storybook@10.6.9(@types/react@19.3.3)(react@19.3.0))(supports-color@7.2.0)(typescript@7.0.2)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       '@tailwindcss/turbopack':
         specifier: 4.3.5
         version: 4.3.5
       '@tailwindcss/vite':
-        specifier: ^4.3.5
+        specifier: 4.3.5
         version: 4.3.5(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       '@testing-library/jest-dom':
         specifier: 8.0.0
@@ -2840,6 +2843,11 @@ packages:
 
   function-bind@1.1.2:
     resolution: {integrity: sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==}
+
+  geist@1.9.2:
+    resolution: {integrity: sha512-UU1x2q5Khob0+i4csFvXk1Ki4DePdu7xISuXyEcj1tzQMg64oN7Kbuy4e5z5QhcUWbbvOMJNs3ZxYQqpsEMV3w==}
+    peerDependencies:
+      next: '>=13.2.0'
 
   gensync@1.0.0-beta.2:
     resolution: {integrity: sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg==}
@@ -6077,6 +6085,10 @@ snapshots:
     optional: true
 
   function-bind@1.1.2: {}
+
+  geist@1.9.2(next@16.4.6(@babel/core@7.29.16(supports-color@7.2.0))(@playwright/test@1.65.1)(@types/node@26.6.11)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)):
+    dependencies:
+      next: 16.4.6(@babel/core@7.29.16(supports-color@7.2.0))(@playwright/test@1.65.1)(@types/node@26.6.11)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
 
   gensync@1.0.0-beta.2: {}
 

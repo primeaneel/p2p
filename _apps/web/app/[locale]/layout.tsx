@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import * as React from "react";
 
-import { AuthProvider, I18nProvider, QueryProvider } from "@/app/providers";
+import { AuthProvider, I18nProvider, QueryProvider, ThemeProvider } from "@/app/providers";
 import { isValidLocale, SUPPORTED_LOCALES } from "@/shared/config/i18n/settings";
 import { AppShell } from "@/widgets/app-shell";
 
@@ -23,12 +23,14 @@ export default async function LocaleLayout({
   }
 
   return (
-    <I18nProvider locale={locale}>
-      <QueryProvider>
-        <AuthProvider>
-          <AppShell locale={locale}>{children}</AppShell>
-        </AuthProvider>
-      </QueryProvider>
-    </I18nProvider>
+    <ThemeProvider>
+      <I18nProvider locale={locale}>
+        <QueryProvider>
+          <AuthProvider>
+            <AppShell locale={locale}>{children}</AppShell>
+          </AuthProvider>
+        </QueryProvider>
+      </I18nProvider>
+    </ThemeProvider>
   );
 }

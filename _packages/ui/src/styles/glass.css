@@ -1,5 +1,5 @@
 :root {
-  --background: #070b14;
+  --background: #060813;
   --foreground: #f8fafc;
   --card: rgba(15, 23, 42, 0.56);
   --card-foreground: #f8fafc;
@@ -48,20 +48,98 @@
 }
 
 .glass-surface {
-  background: linear-gradient(145deg, rgba(16, 24, 44, 0.72), rgba(9, 13, 26, 0.58));
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 18, 36, 0.32);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow:
-    0 12px 40px rgba(2, 6, 23, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    0 8px 32px rgba(0, 0, 0, 0.5),
+    inset 0 1px 1px rgba(255, 255, 255, 0.08);
 }
 
 .liquid-backdrop {
-  background:
-    radial-gradient(ellipse 46% 44% at 14% 24%, rgba(34, 211, 238, 0.3), transparent 68%),
-    radial-gradient(ellipse 40% 38% at 62% 16%, rgba(168, 85, 247, 0.34), transparent 66%),
-    radial-gradient(ellipse 42% 46% at 88% 72%, rgba(217, 70, 239, 0.26), transparent 68%),
-    radial-gradient(ellipse 38% 36% at 24% 84%, rgba(59, 130, 246, 0.28), transparent 66%),
-    linear-gradient(160deg, #030611 0%, #070d1f 48%, #040713 100%);
+  background-color: #060813;
+  background-image:
+    radial-gradient(ellipse 38% 36% at 14% 22%, rgba(34, 211, 238, 0.18), transparent 70%),
+    radial-gradient(ellipse 34% 34% at 64% 14%, rgba(139, 92, 246, 0.2), transparent 70%),
+    radial-gradient(ellipse 36% 40% at 86% 74%, rgba(217, 70, 239, 0.16), transparent 70%),
+    radial-gradient(ellipse 34% 32% at 22% 84%, rgba(99, 102, 241, 0.18), transparent 70%);
+}
+
+[data-theme="light"] {
+  --background: #f3f6fc;
+  --foreground: #0f172a;
+  --card: rgba(255, 255, 255, 0.72);
+  --card-foreground: #0f172a;
+  --popover: rgba(255, 255, 255, 0.92);
+  --popover-foreground: #0f172a;
+  --primary: #0284c7;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(15, 23, 42, 0.06);
+  --secondary-foreground: #0f172a;
+  --muted: rgba(15, 23, 42, 0.05);
+  --muted-foreground: #475569;
+  --accent: rgba(14, 165, 233, 0.12);
+  --accent-foreground: #0369a1;
+  --border: rgba(15, 23, 42, 0.1);
+  --input: rgba(15, 23, 42, 0.12);
+  color-scheme: light;
+}
+
+[data-theme="light"] .glass-surface {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 10px 30px rgba(15, 23, 42, 0.07),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9);
+}
+
+[data-theme="light"] .liquid-backdrop {
+  background-color: #f3f6fc;
+  background-image:
+    radial-gradient(ellipse 40% 38% at 14% 20%, rgba(34, 211, 238, 0.2), transparent 70%),
+    radial-gradient(ellipse 36% 36% at 68% 12%, rgba(139, 92, 246, 0.16), transparent 70%),
+    radial-gradient(ellipse 38% 42% at 86% 78%, rgba(217, 70, 239, 0.12), transparent 70%),
+    radial-gradient(ellipse 36% 34% at 20% 84%, rgba(59, 130, 246, 0.14), transparent 70%);
+}
+
+[data-theme="light"] .text-white:not(.bg-destructive) {
+  color: #0f172a;
+}
+
+[data-theme="light"] .text-white\/60,
+[data-theme="light"] .text-white\/70,
+[data-theme="light"] .text-slate-300 {
+  color: #475569;
+}
+
+[data-theme="light"] .text-white\/40,
+[data-theme="light"] .text-white\/50,
+[data-theme="light"] .text-slate-400 {
+  color: #64748b;
+}
+
+[data-theme="light"] [class*="border-white/"] {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="light"] .border-white\/5 {
+  border-color: rgba(15, 23, 42, 0.07);
+}
+
+[data-theme="light"] .bg-black\/40,
+[data-theme="light"] .bg-slate-950\/40,
+[data-theme="light"] .bg-slate-950\/50,
+[data-theme="light"] .bg-slate-950\/60 {
+  background-color: rgba(255, 255, 255, 0.72);
+}
+
+[data-theme="light"] .bg-white\/\[0\.02\],
+[data-theme="light"] .bg-white\/\[0\.03\],
+[data-theme="light"] .bg-white\/\[0\.04\],
+[data-theme="light"] .bg-white\/\[0\.06\],
+[data-theme="light"] .bg-white\/5 {
+  background-color: rgba(15, 23, 42, 0.04);
 }

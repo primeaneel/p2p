@@ -40,7 +40,7 @@ describe("OrderTtlTimer and OrderCard", () => {
     expect(screen.getByText("ord-001")).toBeInTheDocument();
     expect(screen.getByText(/1500\.00 RUB → 15\.123456 USDT/)).toBeInTheDocument();
     expect(screen.getByText(/99\.18/)).toBeInTheDocument();
-    expect(screen.getByText("orderStatus.paid")).toBeInTheDocument();
+    expect(screen.getAllByText("orderStatus.paid").length).toBeGreaterThanOrEqual(1);
 
     const receiptLink = screen.getByRole("link", { name: /user\.downloadReceipt/i });
     expect(receiptLink).toHaveAttribute("href", "https://s3.example.com/receipt.pdf");

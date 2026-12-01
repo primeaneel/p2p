@@ -3,7 +3,7 @@ import * as React from "react";
 
 import { cn } from "../../lib/utils";
 
-const alertVariants = cva("relative w-full rounded-xl border p-4 text-sm backdrop-blur-md", {
+const alertVariants = cva("relative w-full rounded-2xl border px-5 py-4 text-sm backdrop-blur-md", {
   variants: {
     variant: {
       default: "border-white/15 bg-white/5 text-foreground",

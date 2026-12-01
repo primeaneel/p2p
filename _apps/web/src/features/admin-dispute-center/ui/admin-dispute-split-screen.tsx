@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useAdminRedeliverOrderWebhookV1AdminOrdersOrderIdWebhooksRedeliverPost,
   usePostAdminDisputeMessageV1AdminDisputesOrderIdMessagesPost,
   useReadDisputeSplitScreenV1AdminDisputesOrderIdGet,
   useResolveOrderDisputeV1AdminDisputesOrderIdResolvePost,
@@ -25,7 +26,7 @@ import {
   Skeleton,
   Textarea,
 } from "@p2p/ui";
-import { FileDown, Gavel, Send, X } from "lucide-react";
+import { FileDown, Gavel, RefreshCw, Send, X } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 
@@ -70,6 +71,9 @@ export function AdminDisputeSplitScreen({
     },
   });
 
+  const redeliverMutation =
+    useAdminRedeliverOrderWebhookV1AdminOrdersOrderIdWebhooksRedeliverPost();
+
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
     if (!messageText.trim()) return;
@@ -98,10 +102,22 @@ export function AdminDisputeSplitScreen({
           <CardTitle>{t("admin.arbitrationCenter")}</CardTitle>
           <CardDescription className="font-mono text-xs">{orderId}</CardDescription>
         </div>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-          <X className="mr-1 h-4 w-4" />
-          {t("common.cancel")}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="glass"
+            size="sm"
+            disabled={redeliverMutation.isPending}
+            onClick={() => redeliverMutation.mutate({ orderId })}
+          >
+            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+            {t("admin.redeliverWebhook")}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            <X className="mr-1 h-4 w-4" />
+            {t("common.cancel")}
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent>

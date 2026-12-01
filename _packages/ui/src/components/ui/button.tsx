@@ -10,21 +10,23 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 text-slate-950 font-semibold shadow-[0_0_24px_rgba(34,211,238,0.32)] hover:brightness-110 active:scale-[0.99]",
-        destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
+          "bg-white/[0.06] border border-white/20 text-foreground backdrop-blur-md shadow-[inset_0_1px_1px_rgba(255,255,255,0.16)] hover:bg-white/[0.12] active:scale-[0.99]",
+        destructive:
+          "bg-red-500/15 border border-red-500/35 text-red-500 backdrop-blur-md hover:bg-red-500/25 active:scale-[0.99]",
         outline:
-          "border border-white/20 bg-white/5 text-foreground hover:bg-white/10 backdrop-blur-md",
+          "border border-white/15 bg-transparent text-foreground hover:bg-white/[0.06] backdrop-blur-md",
         secondary:
-          "bg-gradient-to-r from-violet-500 via-purple-500 to-fuchsia-500 text-white font-semibold shadow-[0_0_24px_rgba(168,85,247,0.3)] hover:brightness-110 active:scale-[0.99]",
-        ghost: "hover:bg-white/10 text-foreground",
+          "bg-white/[0.04] border border-white/15 text-foreground backdrop-blur-md shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] hover:bg-white/[0.09] active:scale-[0.99]",
+        ghost: "hover:bg-white/[0.06] text-foreground/75 hover:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
-        glass: "glass-surface text-foreground hover:bg-white/15 active:scale-[0.99]",
+        glass:
+          "bg-white/[0.04] border border-white/15 text-foreground backdrop-blur-md shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] hover:bg-white/[0.1] active:scale-[0.99]",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-8 rounded-lg px-3 text-xs",
-        lg: "h-11 rounded-xl px-6 text-base",
-        icon: "size-9",
+        default: "h-11 px-5 py-2.5",
+        sm: "h-9 rounded-xl px-4 text-xs",
+        lg: "h-12 rounded-2xl px-7 text-base",
+        icon: "size-10",
       },
     },
     defaultVariants: {

@@ -184,7 +184,7 @@ class TronFeeStationService:
         duration = duration_hours or self.settings.tron_energy_rental_duration_hours
         provider = self.settings.tron_fee_station_provider.lower().strip()
 
-        if provider == "mock":
+        if not self.settings.tron_fee_station_enabled or provider == "mock":
             rental_id = f"mock_fee_{uuid4().hex[:12]}"
             cost_sun = energy_amount * DEFAULT_RENTAL_SUN_PER_ENERGY
             cost_trx = Decimal(cost_sun) / SUN_PER_TRX

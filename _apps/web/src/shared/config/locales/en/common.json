@@ -25,7 +25,11 @@
     "authenticated": "Authenticated",
     "guest": "Guest",
     "copy": "Copy",
-    "copied": "Copied"
+    "copied": "Copied",
+    "searchPlaceholder": "Filter...",
+    "pageOf": "Page {{page}} of {{totalPages}}",
+    "prevPage": "Previous page",
+    "nextPage": "Next page"
   },
   "home": {
     "badge": "Overview",
@@ -105,8 +109,13 @@
   "orderStatus": {
     "created": "Created",
     "processing": "Processing",
-    "awaiting_receipt": "Receipt",
-    "paid": "Paid"
+    "awaiting_receipt": "Awaiting Receipt",
+    "paid": "Paid",
+    "dispute": "Dispute",
+    "disputed": "Dispute",
+    "cancelled": "Cancelled",
+    "expired": "Expired",
+    "failed": "Failed"
   },
   "wallet": {
     "title": "USDT Wallet (TRC-20)",
@@ -215,7 +224,13 @@
     "energySubtitle": "Monitor Hot Wallet TRX/Energy/Bandwidth and rent Tron Energy.",
     "energyAmount": "Energy",
     "energyHours": "Hours",
-    "rentEnergyBtn": "Rent Energy"
+    "rentEnergyBtn": "Rent Energy",
+    "createTraderTitle": "Create Trader",
+    "createTraderBtn": "Create Trader",
+    "creditDepositTitle": "Credit USDT Deposit",
+    "creditDepositBtn": "Credit Deposit",
+    "userTab": "User",
+    "redeliverWebhook": "Redeliver Webhook"
   },
   "notifications": {
     "orderUpdated": "Order status updated"

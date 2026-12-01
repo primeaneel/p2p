@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  getGetMaintenanceStatusV1AdminMaintenanceGetQueryKey,
   useGetDisputesQueueV1AdminDisputesGet,
   useGetMaintenanceStatusV1AdminMaintenanceGet,
   useReadAuditLogsV1AdminAuditLogsGet,
@@ -14,6 +15,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Input,
   Skeleton,
   Switch,
   Table,
@@ -23,18 +25,27 @@ import {
   TableHeader,
   TableRow,
 } from "@p2p/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { AdminDisputeSplitScreen } from "@/features/admin-dispute-center";
 import { AdminEnergyCard } from "@/features/admin-energy";
+import { AdminProvisioningCard } from "@/features/admin-provisioning";
 import { AdminSettingsCard } from "@/features/admin-settings";
 import { AdminTradersCard } from "@/features/admin-traders";
 import { AdminWithdrawalsCard } from "@/features/admin-withdrawals";
+import { useDebouncedValue, useThrottledCallback } from "@/shared/lib/timing";
+import { paginateItems, PaginationControls } from "@/shared/ui/pagination-controls";
 
 export function AdminView() {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [selectedOrderId, setSelectedOrderId] = React.useState<string | null>(null);
+  const [disputesPage, setDisputesPage] = React.useState(1);
+  const [auditSearch, setAuditSearch] = React.useState("");
+  const [auditPage, setAuditPage] = React.useState(1);
+  const debouncedAuditSearch = useDebouncedValue(auditSearch, 300);
 
   const maintenanceQuery = useGetMaintenanceStatusV1AdminMaintenanceGet();
   const disputesQuery = useGetDisputesQueueV1AdminDisputesGet();
@@ -43,11 +54,63 @@ export function AdminView() {
 
   const toggleMaintenanceMutation = useToggleMaintenanceStatusV1AdminMaintenancePost({
     mutation: {
-      onSuccess: () => {
-        void maintenanceQuery.refetch();
+      onMutate: async ({ data }) => {
+        const queryKey = getGetMaintenanceStatusV1AdminMaintenanceGetQueryKey();
+        await queryClient.cancelQueries({ queryKey });
+        const previous = queryClient.getQueryData<{ maintenance_mode: boolean }>(queryKey);
+        if (previous) {
+          queryClient.setQueryData(queryKey, { ...previous, maintenance_mode: data.enabled });
+        }
+        return { previous };
+      },
+      onError: (_err, _vars, context) => {
+        if (context?.previous) {
+          queryClient.setQueryData(
+            getGetMaintenanceStatusV1AdminMaintenanceGetQueryKey(),
+            context.previous,
+          );
+        }
+      },
+      onSettled: () => {
+        void queryClient.invalidateQueries({
+          queryKey: getGetMaintenanceStatusV1AdminMaintenanceGetQueryKey(),
+        });
       },
     },
   });
+
+  const throttledDisputesRefresh = useThrottledCallback(() => {
+    void disputesQuery.refetch();
+  }, 1000);
+
+  const throttledAuditRefresh = useThrottledCallback(() => {
+    void auditLogsQuery.refetch();
+  }, 1000);
+
+  const disputesList = disputesQuery.data ?? [];
+  const {
+    pageItems: pagedDisputes,
+    totalPages: totalDisputePages,
+    safePage: safeDisputePage,
+  } = paginateItems(disputesList, disputesPage, 5);
+
+  const filteredAuditLogs = React.useMemo(() => {
+    const list = auditLogsQuery.data ?? [];
+    const q = debouncedAuditSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (log) =>
+        log.action.toLowerCase().includes(q) ||
+        log.actor_type.toLowerCase().includes(q) ||
+        (log.order_id ?? "").toLowerCase().includes(q),
+    );
+  }, [auditLogsQuery.data, debouncedAuditSearch]);
+
+  const {
+    pageItems: pagedAuditLogs,
+    totalPages: totalAuditPages,
+    safePage: safeAuditPage,
+  } = paginateItems(filteredAuditLogs, auditPage, 8);
 
   const isMaintenance = Boolean(maintenanceQuery.data?.maintenance_mode);
 
@@ -101,7 +164,7 @@ export function AdminView() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>{t("admin.disputes")}</CardTitle>
-          <Button variant="ghost" size="sm" onClick={() => void disputesQuery.refetch()}>
+          <Button variant="ghost" size="sm" onClick={throttledDisputesRefresh}>
             {t("common.refresh")}
           </Button>
         </CardHeader>
@@ -111,9 +174,9 @@ export function AdminView() {
               <Skeleton className="h-14 w-full" />
               <Skeleton className="h-14 w-full" />
             </div>
-          ) : disputesQuery.data && disputesQuery.data.length > 0 ? (
+          ) : pagedDisputes.length > 0 ? (
             <div className="space-y-2">
-              {disputesQuery.data.map((d) => (
+              {pagedDisputes.map((d) => (
                 <div
                   key={d.dispute_id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 p-3 text-sm"
@@ -134,6 +197,12 @@ export function AdminView() {
                   </div>
                 </div>
               ))}
+              <PaginationControls
+                page={safeDisputePage}
+                totalPages={totalDisputePages}
+                totalItems={disputesList.length}
+                onPageChange={setDisputesPage}
+              />
             </div>
           ) : (
             <p className="text-sm text-slate-400">{t("common.noData")}</p>
@@ -155,12 +224,25 @@ export function AdminView() {
 
       <AdminEnergyCard />
 
+      <AdminProvisioningCard />
+
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-2">
           <CardTitle>{t("admin.auditLogs")}</CardTitle>
-          <Button variant="ghost" size="sm" onClick={() => void auditLogsQuery.refetch()}>
-            {t("common.refresh")}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Input
+              value={auditSearch}
+              onChange={(e) => {
+                setAuditSearch(e.target.value);
+                setAuditPage(1);
+              }}
+              placeholder={t("common.searchPlaceholder")}
+              className="h-8 w-44 text-xs"
+            />
+            <Button variant="ghost" size="sm" onClick={throttledAuditRefresh}>
+              {t("common.refresh")}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           {auditLogsQuery.isLoading ? (
@@ -168,29 +250,37 @@ export function AdminView() {
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-10 w-full" />
             </div>
-          ) : auditLogsQuery.data && auditLogsQuery.data.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("admin.auditAction")}</TableHead>
-                  <TableHead>{t("admin.auditActor")}</TableHead>
-                  <TableHead>{t("common.orderId")}</TableHead>
-                  <TableHead>{t("common.createdAt")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {auditLogsQuery.data.slice(0, 20).map((log) => (
-                  <TableRow key={log.audit_id}>
-                    <TableCell className="font-mono text-xs">{log.action}</TableCell>
-                    <TableCell className="text-xs">{log.actor_type}</TableCell>
-                    <TableCell className="font-mono text-xs">{log.order_id ?? "—"}</TableCell>
-                    <TableCell className="text-xs text-slate-400">
-                      {new Date(log.created_at).toLocaleString()}
-                    </TableCell>
+          ) : pagedAuditLogs.length > 0 ? (
+            <div className="space-y-3">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("admin.auditAction")}</TableHead>
+                    <TableHead>{t("admin.auditActor")}</TableHead>
+                    <TableHead>{t("common.orderId")}</TableHead>
+                    <TableHead>{t("common.createdAt")}</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {pagedAuditLogs.map((log) => (
+                    <TableRow key={log.audit_id}>
+                      <TableCell className="font-mono text-xs">{log.action}</TableCell>
+                      <TableCell className="text-xs">{log.actor_type}</TableCell>
+                      <TableCell className="font-mono text-xs">{log.order_id ?? "—"}</TableCell>
+                      <TableCell className="text-xs text-slate-400">
+                        {new Date(log.created_at).toLocaleString()}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <PaginationControls
+                page={safeAuditPage}
+                totalPages={totalAuditPages}
+                totalItems={filteredAuditLogs.length}
+                onPageChange={setAuditPage}
+              />
+            </div>
           ) : (
             <p className="text-sm text-slate-400">{t("common.noData")}</p>
           )}

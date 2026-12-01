@@ -25,7 +25,11 @@
     "authenticated": "Авторизован",
     "guest": "Гость",
     "copy": "Копировать",
-    "copied": "Скопировано"
+    "copied": "Скопировано",
+    "searchPlaceholder": "Фильтр...",
+    "pageOf": "Стр. {{page}} из {{totalPages}}",
+    "prevPage": "Предыдущая страница",
+    "nextPage": "Следующая страница"
   },
   "home": {
     "badge": "Обзор",
@@ -105,8 +109,13 @@
   "orderStatus": {
     "created": "Создан",
     "processing": "В работе",
-    "awaiting_receipt": "Чек",
-    "paid": "Оплачен"
+    "awaiting_receipt": "Ожидает чек",
+    "paid": "Оплачен",
+    "dispute": "Спор",
+    "disputed": "Спор",
+    "cancelled": "Отменён",
+    "expired": "Истёк",
+    "failed": "Ошибка"
   },
   "wallet": {
     "title": "Кошелёк USDT (TRC-20)",
@@ -215,7 +224,13 @@
     "energySubtitle": "Мониторинг TRX/Energy/Bandwidth Hot Wallet и аренда энергии Tron.",
     "energyAmount": "Энергия",
     "energyHours": "Часы",
-    "rentEnergyBtn": "Арендовать энергию"
+    "rentEnergyBtn": "Арендовать энергию",
+    "createTraderTitle": "Создать трейдера",
+    "createTraderBtn": "Создать трейдера",
+    "creditDepositTitle": "Начислить депозит USDT",
+    "creditDepositBtn": "Начислить депозит",
+    "userTab": "Пользователь",
+    "redeliverWebhook": "Повторить вебхук"
   },
   "notifications": {
     "orderUpdated": "Статус ордера обновлён"

@@ -14,6 +14,13 @@ const config: StorybookConfig = {
   },
   viteFinal: (viteConfig) => {
     viteConfig.plugins = [...(viteConfig.plugins ?? []), tailwindcss()];
+    viteConfig.define = {
+      ...(viteConfig.define ?? {}),
+      "process.env": JSON.stringify({
+        NEXT_PUBLIC_API_URL: "http://localhost:8000",
+        NEXT_PUBLIC_TELEGRAM_BOT_USERNAME: "",
+      }),
+    };
     viteConfig.resolve = {
       ...viteConfig.resolve,
       alias: {

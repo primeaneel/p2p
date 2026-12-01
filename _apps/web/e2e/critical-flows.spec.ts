@@ -105,6 +105,6 @@ test.describe("Critical P2P Web Client Flows", () => {
     await expect(page.getByText("Online")).toBeVisible();
 
     await page.getByRole("button", { name: "Accept Order" }).click();
-    await expect(page.getByText("processing")).toBeVisible();
+    await expect(page.getByText("Processing").first()).toBeVisible();
   });
 });

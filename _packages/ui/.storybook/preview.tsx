@@ -3,6 +3,23 @@ import type { Preview } from "@storybook/react-vite";
 import * as React from "react";
 
 const preview: Preview = {
+  globalTypes: {
+    theme: {
+      description: "Color theme",
+      toolbar: {
+        title: "Theme",
+        icon: "mirror",
+        items: [
+          { value: "dark", title: "Dark (Liquid)" },
+          { value: "light", title: "Light (Frosted)" },
+        ],
+        dynamicTitle: true,
+      },
+    },
+  },
+  initialGlobals: {
+    theme: "dark",
+  },
   parameters: {
     layout: "fullscreen",
     viewport: {
@@ -14,11 +31,17 @@ const preview: Preview = {
     },
   },
   decorators: [
-    (Story) => (
-      <div className="liquid-backdrop min-h-screen p-4 text-foreground sm:p-6">
-        <Story />
-      </div>
-    ),
+    (Story, context) => {
+      const theme = context.globals.theme === "light" ? "light" : "dark";
+      if (typeof document !== "undefined") {
+        document.documentElement.dataset.theme = theme;
+      }
+      return (
+        <div data-theme={theme} className="liquid-backdrop min-h-screen p-5 text-foreground sm:p-8">
+          <Story />
+        </div>
+      );
+    },
   ],
 };
 

@@ -20,6 +20,7 @@ interface TelegramWebAppWindow extends Window {
           id?: number;
           username?: string;
           first_name?: string;
+          photo_url?: string;
         };
       };
     };
@@ -27,7 +28,9 @@ interface TelegramWebAppWindow extends Window {
   onTelegramAuth?: (user: TelegramOAuthRequest) => void;
 }
 
-const BOT_USERNAME = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ?? "";
+const BOT_USERNAME =
+  (typeof process !== "undefined" ? process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME : undefined) ??
+  "";
 
 function subscribeNoop() {
   return () => {};
@@ -62,7 +65,7 @@ function getTelegramOAuthParams(): TelegramOAuthRequest | null {
 
 export function TelegramAuthCard({ onSuccess }: { onSuccess?: (msg: string) => void }) {
   const { t } = useTranslation();
-  const { setTokens } = useAuth();
+  const { setTokens, setUserProfile } = useAuth();
   const widgetContainerRef = React.useRef<HTMLDivElement | null>(null);
   const oauthHandledRef = React.useRef(false);
 
@@ -73,6 +76,12 @@ export function TelegramAuthCard({ onSuccess }: { onSuccess?: (msg: string) => v
     mutation: {
       onSuccess: (data) => {
         setTokens(data.access_token, data.refresh_token);
+        const tgUser = (window as TelegramWebAppWindow).Telegram?.WebApp?.initDataUnsafe?.user;
+        setUserProfile({
+          avatarUrl: tgUser?.photo_url ?? null,
+          displayName:
+            tgUser?.username ?? tgUser?.first_name ?? data.user?.telegram_username ?? null,
+        });
         onSuccess?.(t("auth.tokenSaved"));
       },
     },
@@ -80,8 +89,16 @@ export function TelegramAuthCard({ onSuccess }: { onSuccess?: (msg: string) => v
 
   const oauthLoginMutation = useTelegramOauthLoginV1AuthTelegramOauthPost({
     mutation: {
-      onSuccess: (data) => {
+      onSuccess: (data, variables) => {
         setTokens(data.access_token, data.refresh_token);
+        setUserProfile({
+          avatarUrl: variables.data.photo_url ?? null,
+          displayName:
+            variables.data.username ??
+            variables.data.first_name ??
+            data.user?.telegram_username ??
+            null,
+        });
         onSuccess?.(t("auth.tokenSaved"));
       },
     },

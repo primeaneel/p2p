@@ -1,5 +1,9 @@
+export function useParams() {
+  return { locale: "ru" };
+}
+
 export function usePathname() {
-  return "/ru/user";
+  return "/ru";
 }
 
 export function useRouter() {
