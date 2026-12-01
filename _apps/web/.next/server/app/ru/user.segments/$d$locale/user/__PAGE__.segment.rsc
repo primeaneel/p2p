@@ -1,37 +1,45 @@
 1:"$Sreact.fragment"
 2:I[5896,[],""]
 3:I[2318,[],""]
-7:"static/chunks/931-6c693b1c93a6b141.js"
-8:"static/chunks/502-e27fc626d08af95d.js"
-9:"static/chunks/app/%5Blocale%5D/layout-5dbde7edf30bfde1.js"
-a:I[9991,["931","$7","502","$8","450","$9"],"I18nProvider"]
-b:I[8418,["931","$7","502","$8","450","$9"],"QueryProvider"]
-c:I[5612,["931","$7","502","$8","450","$9"],"AuthProvider"]
-d:I[8352,["931","$7","502","$8","450","$9"],"AppShell"]
-13:"static/chunks/92-e585bcd67340bda3.js"
-14:"static/chunks/app/%5Blocale%5D/user/page-89687480f3beb026.js"
-15:I[9819,["931","$7","502","$8","92","$13","909","$14"],"UserView"]
-16:I[7381,[],"OutletBoundary"]
-17:"$Sreact.suspense"
-1a:"ViewportBoundary"
-1b:I[7381,[],"$1a"]
-1c:"MetadataBoundary"
+7:"LoadingBoundaryProvider"
+8:I[5896,[],"$7"]
+9:"static/chunks/317-e017a1440caebe61.js"
+a:"static/chunks/551-827fa16421e22a27.js"
+b:"static/chunks/514-221ee3e219863d9d.js"
+c:"static/chunks/app/%5Blocale%5D/layout-3c7ecaac53e80570.js"
+d:I[9991,["317","$9","551","$a","514","$b","450","$c"],"I18nProvider"]
+e:I[8418,["317","$9","551","$a","514","$b","450","$c"],"QueryProvider"]
+f:I[5612,["317","$9","551","$a","514","$b","450","$c"],"AuthProvider"]
+10:I[8352,["317","$9","551","$a","514","$b","450","$c"],"AppShell"]
+1c:"ViewportBoundary"
 1d:I[7381,[],"$1c"]
+1e:"MetadataBoundary"
+1f:I[7381,[],"$1e"]
+20:"$Sreact.suspense"
 :HL["/_next/static/css/e782f1162ccd09d4.css","style"]
 5:X
-11:X
-11:C
-12:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","$L15",null,{}],null,["$","$L16",null,{"children":["$","$17",null,{"name":"Next.MetadataOutlet","children":"$@18"}]}]]}],"p":"$@19","v":null,"s":"$5"}}]]
-f:[["children",{"s":"user","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L2",null,{"parallelRouterKey":"children","template":["$","$L3",null,{}]}]]}],"p":"$@10","v":"$11","s":"$5"},"c":"$Q12"}]]
-6:[["children",{"s":{"n":"locale","t":"d","k":"ru","s":["_not-found","_global-error"]},"h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$La",null,{"locale":"ru","children":["$","$Lb",null,{"children":["$","$Lc",null,{"children":["$","$Ld",null,{"locale":"ru","children":["$","$L2",null,{"parallelRouterKey":"children","template":["$","$L3",null,{}]}]}]}]}]}]]}],"p":"$@e","v":null,"s":"$5"},"c":"$Qf"}]]
-0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/e782f1162ccd09d4.css","precedence":"next"}]],["$","html",null,{"lang":"ru","className":"h-full antialiased","suppressHydrationWarning":true,"children":["$","body",null,{"className":"min-h-full flex flex-col font-sans","children":["$","$L2",null,{"parallelRouterKey":"children","template":["$","$L3",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]}]}]]}],"p":"$@4","v":null,"s":"$5"},"c":"$Q6"},"h":{"r":["$","$1","h",{"children":[null,["$","$L1b",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]}],["$","$L1d",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$17",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"P2P QR Pay"}],["$","meta","1",{"name":"description","content":"P2P QR Payment Platform Client"}]]}]}],null]}],null]}],"p":"$@1e","v":null,"s":"$5"}},"a":"$@1f","u":"$@20","b":"0ORtPHj-TJehrbmtMdfBE"}
-18:null
+18:X
+18:C
+19:[["children",{"s":"__PAGE__","h":160,"d":{"r":"$L1a","p":"$@1b","v":null,"s":"$5"}}]]
+12:[["children",{"s":"user","h":100,"d":{"r":["$","$L8",null,{"loading":[["$","div","l",{"className":"space-y-6","aria-busy":"true","children":[["$","div",null,{"className":"space-y-2","children":[["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-8 w-48"}],["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-4 w-72 max-w-full"}]]}],["$","div",null,{"className":"glass-surface rounded-2xl text-card-foreground transition-colors","children":[["$","div",null,{"className":"flex flex-col space-y-1.5 p-6","children":["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-6 w-40"}]}],["$","div",null,{"className":"p-6 pt-0 space-y-4","children":[["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-10 w-full"}],["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-10 w-full"}],["$","div",null,{"className":"flex gap-2","children":[["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-9 w-28"}],"$L13","$L14"]}]]}]]}],"$L15"]}],[],null],"children":"$L16"}],"p":"$@17","v":"$18","s":"$5"},"c":"$Q19"}]]
+6:[["children",{"s":{"n":"locale","t":"d","k":"ru","s":["_not-found","_global-error"]},"h":108,"d":{"r":["$","$L8",null,{"loading":[["$","div","l",{"className":"space-y-6","aria-busy":"true","children":[["$","div",null,{"className":"space-y-2","children":[["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-8 w-56"}],["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-4 w-80 max-w-full"}]]}],["$","div",null,{"className":"grid gap-4 sm:grid-cols-2","children":[["$","div",null,{"className":"glass-surface rounded-2xl text-card-foreground transition-colors","children":[["$","div",null,{"className":"flex flex-col space-y-1.5 p-6","children":["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-5 w-36"}]}],["$","div",null,{"className":"p-6 pt-0 space-y-2","children":[["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-4 w-full"}],["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-4 w-3/4"}]]}]]}],["$","div",null,{"className":"glass-surface rounded-2xl text-card-foreground transition-colors","children":[["$","div",null,{"className":"flex flex-col space-y-1.5 p-6","children":["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-5 w-36"}]}],["$","div",null,{"className":"p-6 pt-0 space-y-2","children":[["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-4 w-full"}],["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-4 w-2/3"}]]}]]}]]}]]}],[],null],"children":["$","$1","c",{"children":[null,["$","$Ld",null,{"locale":"ru","children":["$","$Le",null,{"children":["$","$Lf",null,{"children":["$","$L10",null,{"locale":"ru","children":["$","$L2",null,{"parallelRouterKey":"children","template":["$","$L3",null,{}]}]}]}]}]}]]}]}],"p":"$@11","v":null,"s":"$5"},"c":"$Q12"}]]
+0:{"t":{"t":{"s":"","h":88,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/e782f1162ccd09d4.css","precedence":"next"}]],["$","html",null,{"lang":"ru","className":"h-full antialiased","suppressHydrationWarning":true,"children":["$","body",null,{"className":"min-h-full flex flex-col font-sans","children":["$","$L2",null,{"parallelRouterKey":"children","template":["$","$L3",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]}]}]]}],"p":"$@4","v":null,"s":"$5"},"c":"$Q6"},"h":{"r":["$","$1","h",{"children":[null,["$","$L1d",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]}],["$","$L1f",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$20",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"P2P QR Pay"}],["$","meta","1",{"name":"description","content":"P2P QR Payment Platform Client"}]]}]}],null]}],null]}],"p":"$@21","v":null,"s":"$5"}},"a":"$@22","u":"$@23","b":"h0LIKazJ0VPJk1ILEeYTj"}
+24:"static/chunks/92-a04bb6cdfa9c2180.js"
+25:"static/chunks/app/%5Blocale%5D/user/page-7e1a048e3495682f.js"
+26:I[9614,["317","$9","551","$a","514","$b","92","$24","909","$25"],"UserView"]
+27:I[7381,[],"OutletBoundary"]
+13:["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-9 w-28"}]
+14:["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-9 w-32"}]
+15:["$","div",null,{"className":"glass-surface rounded-2xl text-card-foreground transition-colors","children":[["$","div",null,{"className":"flex flex-col space-y-1.5 p-6","children":["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-6 w-36"}]}],["$","div",null,{"className":"p-6 pt-0 space-y-3","children":[["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-20 w-full"}],["$","div",null,{"className":"animate-pulse rounded-xl bg-white/10 backdrop-blur-sm h-20 w-full"}]]}]]}]
+16:["$","$1","c",{"children":[null,["$","$L2",null,{"parallelRouterKey":"children","template":["$","$L3",null,{}]}]]}]
+1a:["$","$1","c",{"children":[["$","$L26",null,{}],null,["$","$L27",null,{"children":["$","$20",null,{"name":"Next.MetadataOutlet","children":"$@28"}]}]]}]
 5:300
-20:true
+28:null
+23:true
 5:C
-1f:0
-10:"$undefined"
-e:"$undefined"
+22:0
+17:"$undefined"
+11:"$undefined"
 4:"$undefined"
-1e:"$undefined"
-19:"$undefined"
+21:"$undefined"
+1b:"$undefined"

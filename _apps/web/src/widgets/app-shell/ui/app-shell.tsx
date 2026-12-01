@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Button } from "@p2p/ui";
+import { Badge, Button, Skeleton } from "@p2p/ui";
 import { ArrowLeftRight, LayoutDashboard, LogOut, ShieldCheck, User, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -84,7 +84,18 @@ export function AppShell({ locale, children }: { locale: Locale; children: React
 
       <LiveNotificationsBar />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 pb-24 md:pb-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 pb-24 md:pb-8">
+        <React.Suspense
+          fallback={
+            <div className="space-y-4" aria-busy="true">
+              <Skeleton className="h-8 w-56" />
+              <Skeleton className="h-40 w-full" />
+            </div>
+          }
+        >
+          {children}
+        </React.Suspense>
+      </main>
 
       <nav
         aria-label="Mobile navigation"

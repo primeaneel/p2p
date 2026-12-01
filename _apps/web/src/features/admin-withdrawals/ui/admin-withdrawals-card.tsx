@@ -15,6 +15,7 @@ import {
   CardHeader,
   CardTitle,
   Input,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -72,7 +73,12 @@ export function AdminWithdrawalsCard() {
           <Alert variant="destructive">{t("common.error")}</Alert>
         )}
 
-        {withdrawalsQuery.data && withdrawalsQuery.data.length > 0 ? (
+        {withdrawalsQuery.isLoading ? (
+          <div className="space-y-2">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        ) : withdrawalsQuery.data && withdrawalsQuery.data.length > 0 ? (
           <Table>
             <TableHeader>
               <TableRow>

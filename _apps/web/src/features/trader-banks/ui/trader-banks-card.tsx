@@ -16,6 +16,7 @@ import {
   CardTitle,
   Input,
   Label,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -118,7 +119,12 @@ export function TraderBanksCard() {
             {saveBankMutation.isError && <Alert variant="destructive">{t("common.error")}</Alert>}
           </form>
 
-          {banksQuery.data && banksQuery.data.length > 0 ? (
+          {banksQuery.isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : banksQuery.data && banksQuery.data.length > 0 ? (
             <Table>
               <TableHeader>
                 <TableRow>

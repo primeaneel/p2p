@@ -15,6 +15,7 @@ import {
   CardTitle,
   Input,
   Label,
+  Skeleton,
 } from "@p2p/ui";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
@@ -68,29 +69,35 @@ export function AdminEnergyCard() {
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {data && (
-          <div className="grid gap-3 sm:grid-cols-4 rounded-xl border border-white/10 bg-white/5 p-3 text-xs">
-            <div>
-              <span className="text-slate-400">TRX Balance</span>
-              <p className="font-mono text-sm text-white">{data.trx_balance} TRX</p>
+        {statusQuery.isLoading ? (
+          <Skeleton className="h-16 w-full" />
+        ) : (
+          data && (
+            <div className="grid gap-3 sm:grid-cols-4 rounded-xl border border-white/10 bg-white/5 p-3 text-xs">
+              <div>
+                <span className="text-slate-400">TRX Balance</span>
+                <p className="font-mono text-sm text-white">{data.trx_balance} TRX</p>
+              </div>
+              <div>
+                <span className="text-slate-400">Energy</span>
+                <p className="font-mono text-sm text-emerald-300">
+                  {data.energy_available} / {data.energy_limit}
+                </p>
+              </div>
+              <div>
+                <span className="text-slate-400">Bandwidth</span>
+                <p className="font-mono text-sm text-sky-300">
+                  {data.bandwidth_available} / {data.bandwidth_limit}
+                </p>
+              </div>
+              <div>
+                <span className="text-slate-400">Hot Wallet</span>
+                <p className="truncate font-mono text-slate-200">
+                  {data.hot_wallet_address ?? "—"}
+                </p>
+              </div>
             </div>
-            <div>
-              <span className="text-slate-400">Energy</span>
-              <p className="font-mono text-sm text-emerald-300">
-                {data.energy_available} / {data.energy_limit}
-              </p>
-            </div>
-            <div>
-              <span className="text-slate-400">Bandwidth</span>
-              <p className="font-mono text-sm text-sky-300">
-                {data.bandwidth_available} / {data.bandwidth_limit}
-              </p>
-            </div>
-            <div>
-              <span className="text-slate-400">Hot Wallet</span>
-              <p className="truncate font-mono text-slate-200">{data.hot_wallet_address ?? "—"}</p>
-            </div>
-          </div>
+          )
         )}
 
         <form

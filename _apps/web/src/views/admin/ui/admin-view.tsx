@@ -14,6 +14,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Skeleton,
   Switch,
   Table,
   TableBody,
@@ -82,7 +83,9 @@ export function AdminView() {
             <CardTitle>{t("admin.pnl")}</CardTitle>
           </CardHeader>
           <CardContent>
-            {pnlQuery.data ? (
+            {pnlQuery.isLoading ? (
+              <Skeleton className="h-24 w-full" />
+            ) : pnlQuery.data ? (
               <pre className="overflow-x-auto text-xs text-slate-200">
                 {JSON.stringify(pnlQuery.data, null, 2)}
               </pre>
@@ -103,7 +106,12 @@ export function AdminView() {
           </Button>
         </CardHeader>
         <CardContent>
-          {disputesQuery.data && disputesQuery.data.length > 0 ? (
+          {disputesQuery.isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
+          ) : disputesQuery.data && disputesQuery.data.length > 0 ? (
             <div className="space-y-2">
               {disputesQuery.data.map((d) => (
                 <div
@@ -155,7 +163,12 @@ export function AdminView() {
           </Button>
         </CardHeader>
         <CardContent>
-          {auditLogsQuery.data && auditLogsQuery.data.length > 0 ? (
+          {auditLogsQuery.isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : auditLogsQuery.data && auditLogsQuery.data.length > 0 ? (
             <Table>
               <TableHeader>
                 <TableRow>

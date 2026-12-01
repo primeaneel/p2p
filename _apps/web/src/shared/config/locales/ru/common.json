@@ -159,7 +159,14 @@
     "inactive": "Неактивен",
     "whitelistTitle": "Белый список TRC-20",
     "whitelistSubtitle": "Укажите доверенный адрес TRC-20 для выплат трейдера.",
-    "saveWhitelistBtn": "Сохранить адрес"
+    "saveWhitelistBtn": "Сохранить адрес",
+    "evidenceFile": "Файл доказательства (PDF / Фото)",
+    "commentOptional": "Комментарий (опционально)",
+    "securityTitle": "Безопасность и Telegram",
+    "securitySubtitle": "Привяжите Telegram Chat ID для уведомлений и настройте TOTP 2FA.",
+    "telegramChatId": "Telegram Chat ID",
+    "linkTelegramBtn": "Привязать Telegram",
+    "withdrawSubtitle": "Минимум 50 USDT, требуется 2FA и адрес из белого списка."
   },
   "admin": {
     "title": "Панель администратора",

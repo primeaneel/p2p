@@ -9,12 +9,14 @@ import {
   useGetTraderProfileV1TraderMeGet,
   useToggleTraderShiftV1TraderShiftPost,
 } from "@generated/endpoints/trader/trader";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Switch } from "@p2p/ui";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Skeleton, Switch } from "@p2p/ui";
 import { useTranslation } from "react-i18next";
 
 import { OrderCard } from "@/entities/order";
 import { TraderBanksCard } from "@/features/trader-banks";
+import { TraderDisputeDialog } from "@/features/trader-dispute";
 import { TraderReceiptUploadDialog } from "@/features/trader-receipt-upload";
+import { TraderSecurityCard } from "@/features/trader-security";
 
 export function TraderView() {
   const { t } = useTranslation();
@@ -98,7 +100,12 @@ export function TraderView() {
           </Button>
         </CardHeader>
         <CardContent>
-          {poolQuery.data && poolQuery.data.length > 0 ? (
+          {poolQuery.isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-20 w-full" />
+            </div>
+          ) : poolQuery.data && poolQuery.data.length > 0 ? (
             <div className="space-y-3">
               {poolQuery.data.map((order) => (
                 <OrderCard
@@ -130,7 +137,12 @@ export function TraderView() {
           <CardTitle>{t("trader.myOrdersTitle")}</CardTitle>
         </CardHeader>
         <CardContent>
-          {myOrdersQuery.data && myOrdersQuery.data.length > 0 ? (
+          {myOrdersQuery.isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-20 w-full" />
+            </div>
+          ) : myOrdersQuery.data && myOrdersQuery.data.length > 0 ? (
             <div className="space-y-3">
               {myOrdersQuery.data.map((order) => (
                 <OrderCard
@@ -169,6 +181,13 @@ export function TraderView() {
                           onUploaded={() => void myOrdersQuery.refetch()}
                         />
                       )}
+                      {order.status !== "cancelled" && order.status !== "expired" && (
+                        <TraderDisputeDialog
+                          orderId={order.order_id}
+                          status={order.status}
+                          onOrderUpdated={() => void myOrdersQuery.refetch()}
+                        />
+                      )}
                     </>
                   }
                 />
@@ -181,6 +200,8 @@ export function TraderView() {
       </Card>
 
       <TraderBanksCard />
+
+      <TraderSecurityCard />
     </div>
   );
 }

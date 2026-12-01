@@ -12,6 +12,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -50,7 +51,12 @@ export function AdminTradersCard() {
         </Button>
       </CardHeader>
       <CardContent>
-        {tradersQuery.data && tradersQuery.data.length > 0 ? (
+        {tradersQuery.isLoading ? (
+          <div className="space-y-2">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        ) : tradersQuery.data && tradersQuery.data.length > 0 ? (
           <Table>
             <TableHeader>
               <TableRow>

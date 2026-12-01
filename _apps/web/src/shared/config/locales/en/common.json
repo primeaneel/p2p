@@ -159,7 +159,14 @@
     "inactive": "Inactive",
     "whitelistTitle": "TRC-20 Withdrawal Whitelist",
     "whitelistSubtitle": "Set your trusted TRC-20 address for trader payouts.",
-    "saveWhitelistBtn": "Save Whitelist Address"
+    "saveWhitelistBtn": "Save Whitelist Address",
+    "evidenceFile": "Evidence File (PDF / Image)",
+    "commentOptional": "Comment (optional)",
+    "securityTitle": "Security & Telegram",
+    "securitySubtitle": "Link Telegram chat ID for pool alerts and configure TOTP 2FA.",
+    "telegramChatId": "Telegram Chat ID",
+    "linkTelegramBtn": "Link Telegram",
+    "withdrawSubtitle": "Min 50 USDT, requires TOTP 2FA and whitelisted address."
   },
   "admin": {
     "title": "Admin Center",

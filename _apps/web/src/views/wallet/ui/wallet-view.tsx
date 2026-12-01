@@ -16,6 +16,7 @@ import {
   CardTitle,
   Input,
   Label,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -77,7 +78,11 @@ export function WalletView() {
             <CardTitle>{t("wallet.available")}</CardTitle>
           </CardHeader>
           <CardContent className="text-2xl font-bold text-emerald-300">
-            {balancesQuery.data?.available_usdt ?? "0.000000"} USDT
+            {balancesQuery.isLoading ? (
+              <Skeleton className="h-8 w-40" />
+            ) : (
+              `${balancesQuery.data?.available_usdt ?? "0.000000"} USDT`
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -85,7 +90,11 @@ export function WalletView() {
             <CardTitle>{t("wallet.frozen")}</CardTitle>
           </CardHeader>
           <CardContent className="text-2xl font-bold text-amber-300">
-            {balancesQuery.data?.frozen_usdt ?? "0.000000"} USDT
+            {balancesQuery.isLoading ? (
+              <Skeleton className="h-8 w-40" />
+            ) : (
+              `${balancesQuery.data?.frozen_usdt ?? "0.000000"} USDT`
+            )}
           </CardContent>
         </Card>
       </div>
@@ -103,11 +112,15 @@ export function WalletView() {
           </Button>
         </CardHeader>
         <CardContent>
-          <p className="font-mono text-sm text-sky-300">
-            {depositAddressMutation.data?.address ??
-              balancesQuery.data?.deposit_trc20_address ??
-              t("common.noData")}
-          </p>
+          {balancesQuery.isLoading ? (
+            <Skeleton className="h-5 w-64" />
+          ) : (
+            <p className="font-mono text-sm text-sky-300">
+              {depositAddressMutation.data?.address ??
+                balancesQuery.data?.deposit_trc20_address ??
+                t("common.noData")}
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -163,7 +176,12 @@ export function WalletView() {
           <CardTitle>{t("wallet.withdrawals")}</CardTitle>
         </CardHeader>
         <CardContent>
-          {withdrawalsQuery.data && withdrawalsQuery.data.length > 0 ? (
+          {withdrawalsQuery.isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : withdrawalsQuery.data && withdrawalsQuery.data.length > 0 ? (
             <Table>
               <TableHeader>
                 <TableRow>
