@@ -9,6 +9,7 @@ required-version = ">=0.13.10"
 
 [tool.uv.workspace]
 members = ["_apps/*", "_packages/*"]
+exclude = ["_apps/web", "_packages/ui"]
 
 [dependency-groups]
 dev = ["pytest>=9.2.0", "ruff>=0.17.6", "ty>=0.0.110"]

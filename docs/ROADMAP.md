@@ -27,6 +27,7 @@
 | **10. Миграция схемы БД на единую таблицу `users`**   | Готово | 4 / 4     | 4           |
 | **11. Очистка устаревшего B2B-контура**               | Готово | 4 / 4     | 4           |
 | **12. Интеграция с Telegram @send (Crypto Pay)**      | Готово | 4 / 4     | 4           |
+| **13. Депозитарий TRC-20, Sweeper и Signer**          | Готово | 3 / 3     | 3           |
 
 ---
 
@@ -305,20 +306,93 @@
   - Вывод средств напрямую на Telegram ID пользователя через метод `transfer`;
   - Гарантия защиты от повторных списаний через `spend_id` и резервирование в Escrow леджера.
 
+### 9.7. Депозитарий TRC-20, Sweeper и Signer
+
+- [x] **HD Wallet (BIP-44) для адресов депозита (`p2p_domain.blockchain`)**:
+  - Детерминированная генерация Base58 Tron-адресов по пути `m/44'/195'/0'/0/{index}` из
+    мастер-мнемоники / seed;
+  - Хранение `deposit_account_index` у пользователей для гарантированного восстановления приватного
+    ключа;
+  - Исключение потери пользовательских депозитов.
+- [x] **Sweeping-воркер сбора ликвидности (`p2p_api.tasks.blockchain`,
+      `p2p_api.services.sweeper`)**:
+  - Фоновый периодический мониторинг депозитных адресов с USDT-балансом выше порога;
+  - Проверка и обеспечение энергии/TRX для оплаты комиссии сети;
+  - Автоматический перевод USDT на центральный Hot Wallet платформы с аудитом и статусом.
+- [x] **Автоматизация / полуавтоматизация выплат с Hot Wallet (`p2p_api.services.tron_signer`)**:
+  - Модуль подписания транзакций вывода (Signer Service) приватным ключом Hot Wallet;
+  - Проверка суточных и разовых лимитов и резервирования энергии через Fee Station перед отправкой;
+  - Верификация транзакции, эндпоинт `/v1/admin/withdrawals/{withdrawal_id}/auto-payout` и
+    обновление статуса вывода в БД с получением `tx_hash`.
+
 ---
 
 ## План следующих шагов реализации
 
-1. **Шаг 1 (Request Context, CORS & Security Headers):** Middleware для извлечения `client_ip` и
-   `user_agent`, проброс в контекст логов, настройка `CORSMiddleware` и security-заголовков (HSTS,
-   CSP, nosniff, DENY).
-2. **Шаг 2 (PostgreSQL Connection Pool Timeouts):** Настройка `statement_timeout`,
-   `idle_in_transaction_session_timeout` и `lock_timeout` в `get_engine()` для защиты от дедлоков и
-   зависших транзакций.
-3. **Шаг 3 (Redis Rate Limiter):** Реализация декоратора / зависимости скользящего окна Redis для
-   эндпоинтов `/v1/auth/login`, `/v1/auth/telegram/*`, `/v1/auth/2fa/verify`,
-   `/v1/user/orders/create`.
-4. **Шаг 4 (Continuous Ledger Watchdog & Circuit Breaker):** Celery-задача проверки целостности
-   двойной записи `SUM(debit) == SUM(credit)` и балансов счетов с автоматическим Circuit Breaker.
-5. **Шаг 5 (Trader Dynamic Collateral & Auto-Suspension):** Проверка залогового обеспечения трейдера
-   и авто-приостановка при превышении лимита споров (> 3 подряд).
+1. **Шаг 1 (HD Wallet BIP-44):** Реализация функции деривации адресов и ключей
+   `m/44'/195'/0'/0/{index}` в `p2p_domain.blockchain`, добавление `deposit_account_index` в модель
+   `User` и миграция Alembic.
+2. **Шаг 2 (Sweeper Worker):** Сервис и Celery-задача сбора ликвидности с депозитных адресов
+   пользователей на Hot Wallet платформы.
+3. **Шаг 3 (Tron Signer Service):** Модуль автоматизированного подписания выплат с Hot Wallet с
+   проверкой лимитов и оптимизацией энергии.
+
+---
+
+## 10. Клиентское веб-приложение (`_apps/web` и `_packages/ui`)
+
+Дорожная карта развития frontend-части платформы (`Next.js 16`, `FSD`, `TanStack Query v5`, `Orval`,
+`i18next`, `@p2p/ui` Liquid Glass):
+
+### 10.1. Базовая архитектура и инфраструктура (Выполнено)
+
+- [x] **UI-Kit `@p2p/ui` (`_packages/ui`)**:
+  - Настроен пакет `@p2p/ui` на базе `shadcn/ui` + `Tailwind CSS v4` + `liquid-glass-react`;
+  - Реализованы Liquid Glass компоненты: `GlassPanel`, `Button`, `Card`, `Dialog`, `Tabs`, `Select`,
+    `Switch`, `Table`, `Input`, `Textarea`, `Label`, `Badge`, `Alert`, `Skeleton`, `Separator`,
+    `Tooltip`, `Avatar`.
+- [x] **OpenAPI Codegen (`Orval` + `TanStack Query v5`)**:
+  - Настроен `orval.config.ts` с генерацией хуков и моделей в `_apps/web/generated/` на основе
+    `_apps/api/src/p2p_api/api/openapi.py`;
+  - Реализован Axios-мутатор (`src/shared/api/mutator.ts`) с автоподстановкой `Authorization`,
+    `X-Trader-Key` и `Idempotency-Key`.
+- [x] **Архитектура FSD (`_apps/web/src`)**:
+  - Разделение на слои `app` -> `views` -> `widgets` -> `features` -> `entities` -> `shared`;
+  - Тонкие маршруты Next.js 16 App Router в `_apps/web/app/[locale]/`.
+- [x] **Локализация `i18next` через URL (`ru`, `en`)**:
+  - Настроен Next.js 16 `proxy.ts` для автоматического определения и редиректа `/ru/*` и `/en/*`;
+  - Реализован `LanguageSwitcher` с переключением языка в URL без потери текущего маршрута.
+- [x] **Базовые разделы клиента (`src/views/*`)**:
+  - Обзор и статус API (`/health/live`), Аутентификация (`/v1/auth/*` + `X-Trader-Key`), Заявки
+    пользователя (`/v1/user/orders/*`), Кошелёк TRC-20 (`/v1/wallet/*`), Рабочее место трейдера
+    (`/v1/trader/*`), Панель администратора (`/v1/admin/*`).
+
+### 10.2. Следующие этапы развития клиентской части
+
+- [x] **Этап 1 — Аутентификация, 2FA и Refresh Token Flow (Выполнено)**:
+  - Автоматическое обновление истёкшего `access_token` через `/v1/auth/refresh` в Axios interceptor
+    (`src/shared/api/mutator.ts`, синхронизация с `AuthProvider`);
+  - Полноценный экран настройки и подтверждения TOTP 2FA (`/v1/wallet/2fa/setup`,
+    `/v1/wallet/2fa/enable`, `/v1/auth/2fa/verify`) с локальной генерацией QR-кода
+    (`TotpSetupCard`);
+  - Поддержка входа через Telegram WebApp `initData`, Telegram OAuth (`TelegramAuthCard`) и
+    JWT-входа трейдера (`/v1/auth/token/trader`).
+- [x] **Этап 2 — Полноценный User Flow оплаты QR (Выполнено)**:
+  - Сканирование QR-кода с камеры (WebRTC / `BarcodeDetector`) и загрузка изображения QR
+    (`QrScanner`);
+  - Таймер обратного отсчёта TTL ордера (`OrderTtlTimer`), прогресс статусов FSM
+    (`OrderFsmProgress`: `created` -> `processing` -> `awaiting_receipt` -> `paid`) и скачивание
+    PDF-чека по presigned URL;
+  - Интерактивный диалог открытия спора и чат спора (`/v1/user/orders/{order_id}/dispute`,
+    `/v1/user/orders/{order_id}/dispute/messages`) в `OrderDisputeDialog`.
+- [ ] **Этап 3 — Расширенное рабочее место трейдера и админ-арбитраж**:
+  - Загрузка банковского PDF-чека (`multipart/form-data` на `/v1/trader/orders/{order_id}/receipt`)
+    с предпросмотром;
+  - Управление банковскими профилями и суточными лимитами (`/v1/trader/banks`);
+  - Split-screen центр арбитража администратора (`/v1/admin/disputes/{order_id}`) с вынесением
+    вердикта, управлением белыми списками и мониторингом `audit_logs`.
+- [ ] **Этап 4 — Тестирование и UX-полировка**:
+  - E2E-тесты (`Playwright`) для критических пользовательских сценариев (`ru` / `en`, создание
+    ордера, смена трейдера);
+  - Адаптивная мобильная навигация (bottom glass bar) и уведомления в реальном времени (polling /
+    SSE).

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from tronpy.keys import is_address, to_base58check_address
+from tronpy.hdwallet.deterministic import HDPath
+from tronpy.keys import PrivateKey, is_address, to_base58check_address
 
 USDT_TRC20_CONTRACT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
 USDT_TRC20_DECIMALS = 6
@@ -16,6 +19,66 @@ DEFAULT_TRC20_ENERGY_NEW_ACCOUNT = 65_000
 DEFAULT_SUN_PER_ENERGY = 420
 DEFAULT_RENTAL_SUN_PER_ENERGY = 80
 SUN_PER_TRX = Decimal("1000000")
+TRON_BIP44_COIN_TYPE = 195
+DEFAULT_TRON_BIP44_PATH_PREFIX = f"m/44'/{TRON_BIP44_COIN_TYPE}'/0'/0"
+
+
+def bip39_seed_from_mnemonic(mnemonic: str, passphrase: str = "") -> bytes:
+    """Generate 512-bit binary seed from BIP-39 mnemonic words and optional passphrase."""
+    mnemonic_normalized = unicodedata.normalize("NFKD", mnemonic.strip())
+    salt_normalized = unicodedata.normalize("NFKD", f"mnemonic{passphrase}")
+    return hashlib.pbkdf2_hmac(
+        "sha512",
+        mnemonic_normalized.encode("utf-8"),
+        salt_normalized.encode("utf-8"),
+        2048,
+    )
+
+
+def derive_tron_key_from_seed(
+    seed: bytes,
+    index: int,
+    *,
+    account: int = 0,
+    change: int = 0,
+) -> tuple[str, str]:
+    """Derive Tron Base58Check address and private key hex from binary seed via BIP-44 path."""
+    if index < 0:
+        raise ValueError("Address derivation index must be non-negative")
+    path = f"m/44'/{TRON_BIP44_COIN_TYPE}'/{account}'/{change}/{index}"
+    priv_bytes = HDPath(path).derive(seed)
+    priv = PrivateKey(priv_bytes)
+    return priv.public_key.to_base58check_address(), priv.hex()
+
+
+def derive_tron_address_from_mnemonic(
+    mnemonic: str,
+    index: int,
+    *,
+    passphrase: str = "",
+    account: int = 0,
+    change: int = 0,
+) -> str:
+    """Derive Tron Base58Check public address for a user index from master mnemonic."""
+    seed = bip39_seed_from_mnemonic(mnemonic, passphrase=passphrase)
+    address, _ = derive_tron_key_from_seed(seed, index, account=account, change=change)
+    return address
+
+
+def derive_tron_private_key_from_mnemonic(
+    mnemonic: str,
+    index: int,
+    *,
+    passphrase: str = "",
+    account: int = 0,
+    change: int = 0,
+) -> str:
+    """Derive private key hex for a user deposit address index to execute sweeping."""
+    seed = bip39_seed_from_mnemonic(mnemonic, passphrase=passphrase)
+    _, private_key = derive_tron_key_from_seed(
+        seed, index, account=account, change=change
+    )
+    return private_key
 
 
 @dataclass(frozen=True, slots=True)

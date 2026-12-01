@@ -39,15 +39,12 @@ def test_red_metrics_recorded_by_middleware() -> None:
     """HTTP requests through app automatically record rate, status, and latency."""
     app = create_app(Settings(otel_enabled=False))
     with TestClient(app) as client:
-        # 1. Normal request
         r1 = client.get("/health/live")
         assert r1.status_code == 200
 
-        # 2. Not found request
         r2 = client.get("/non-existent-endpoint-404")
         assert r2.status_code == 404
 
-        # 3. Check metrics export
         metrics_resp = client.get("/metrics")
         assert metrics_resp.status_code == 200
         text = metrics_resp.text

@@ -17,7 +17,6 @@ def test_crypto_pay_signature_verification_success():
     signature = compute_crypto_pay_signature(api_token, raw_body)
     assert len(signature) == 64
     assert verify_crypto_pay_signature(api_token, raw_body, signature) is True
-    # Test case insensitivity and whitespace stripping
     assert (
         verify_crypto_pay_signature(api_token, raw_body, f"  {signature.upper()}  ")
         is True

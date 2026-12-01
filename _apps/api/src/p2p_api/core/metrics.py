@@ -24,12 +24,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Dedicated registry for p2p platform metrics
 REGISTRY = CollectorRegistry(auto_describe=True)
-
-# -----------------------------------------------------------------------------
-# 1. RED Metrics (Rate, Errors, Duration)
-# -----------------------------------------------------------------------------
 
 HTTP_REQUESTS_TOTAL = Counter(
     "p2p_http_requests_total",
@@ -52,10 +47,6 @@ HTTP_ERRORS_TOTAL = Counter(
     ["method", "path", "error_code"],
     registry=REGISTRY,
 )
-
-# -----------------------------------------------------------------------------
-# 2. Business KPIs & Financial Metrics
-# -----------------------------------------------------------------------------
 
 ORDERS_ACTIVE = Gauge(
     "p2p_orders_active",
@@ -111,7 +102,6 @@ def record_request_metrics(
     error_code: str | None = None,
 ) -> None:
     """Record RED metrics for an incoming HTTP request."""
-    # Normalize path to prevent high-cardinality explosions
     clean_path = _normalize_metric_path(path)
     HTTP_REQUESTS_TOTAL.labels(
         method=method, path=clean_path, status_code=str(status_code)
@@ -149,7 +139,7 @@ def _normalize_metric_path(path: str) -> str:
     parts = path.strip("/").split("/")
     clean_parts: list[str] = []
     for part in parts:
-        if (len(part) == 36 and part.count("-") == 4) or part.isdigit():  # UUID or int
+        if (len(part) == 36 and part.count("-") == 4) or part.isdigit():
             clean_parts.append("{id}")
         else:
             clean_parts.append(part)
@@ -162,7 +152,6 @@ async def collect_live_business_metrics(
 ) -> None:
     """Gather current active orders, escrow totals, and open disputes for Prometheus scrape."""
     try:
-        # Active orders by status
         active_statuses = (
             OrderStatus.CREATED.value,
             OrderStatus.PROCESSING.value,
@@ -179,7 +168,6 @@ async def collect_live_business_metrics(
         for st in active_statuses:
             ORDERS_ACTIVE.labels(status=st).set(float(order_counts.get(st, 0)))
 
-        # Escrow frozen balances
         stmt_escrow = (
             select(
                 Account.account_type,
@@ -197,12 +185,10 @@ async def collect_live_business_metrics(
             escrow_sums.get("trader_frozen", 0.0)
         )
 
-        # Open disputes
         stmt_disputes = select(func.count(Dispute.id)).where(Dispute.verdict.is_(None))
         open_count = (await session.execute(stmt_disputes)).scalar() or 0
         DISPUTES_OPEN.set(float(open_count))
 
-        # Circuit breaker flag
         if redis_client is not None:
             cb_val = await redis_client.get("system:circuit_breaker:active")
             is_active = cb_val == "1" if isinstance(cb_val, str) else cb_val == b"1"

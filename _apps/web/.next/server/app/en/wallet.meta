@@ -1,0 +1,39 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/[locale]/layout,_N_T_/[locale]/wallet/layout,_N_T_/[locale]/wallet/page,_N_T_/en/wallet"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/$d$locale/wallet/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 96,
+            "slots": {
+              "children": {
+                "hints": 160,
+                "slots": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/2af53cf4b8d3414394c91260bab1bbe6a5d6a83faf34695fb6311e7aca3b70e8/$/en/wallet",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/[locale]/wallet/page"
+    },
+    "isFallback": false
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/[locale]/layout,_N_T_/[locale]/trader/layout,_N_T_/[locale]/trader/page,_N_T_/en/trader"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/$d$locale/trader/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 96,
+            "slots": {
+              "children": {
+                "hints": 160,
+                "slots": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/d544f0f3f3bdc4488d0dcc5d87bf0e86bb0c820766b0d0356e00e732fa665475/$/en/trader",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/[locale]/trader/page"
+    },
+    "isFallback": false
+  }
+}

@@ -63,12 +63,28 @@ class Settings(BaseSettings):
     tron_min_confirmations: int = 19
 
     tron_fee_station_enabled: bool = False
-    tron_fee_station_provider: str = "mock"  # "mock", "feee_io", "tronify"
+    tron_fee_station_provider: str = "feee_io"
     tron_fee_station_api_url: str = "https://api.feee.io"
     tron_fee_station_api_key: str | None = None
     tron_hot_wallet_address: str | None = None
+    tron_hot_wallet_private_key: str | None = None
     tron_energy_min_threshold: int = 32_000
     tron_energy_rental_duration_hours: int = 1
+
+    tron_hd_wallet_mnemonic: str | None = None
+    tron_hd_wallet_passphrase: str = ""
+
+    tron_sweeper_enabled: bool = False
+    tron_sweeper_min_usdt: Decimal = Field(default=Decimal("10.000000"))
+    tron_sweeper_gas_trx: Decimal = Field(default=Decimal("15.000000"))
+    tron_sweeper_min_trx_for_fee: Decimal = Field(default=Decimal("5.000000"))
+    tron_sweeper_interval_seconds: float = 300.0
+
+    tron_signer_enabled: bool = False
+    tron_signer_daily_limit_usdt: Decimal = Field(default=Decimal("10000.000000"))
+    tron_signer_max_single_usdt: Decimal = Field(default=Decimal("2000.000000"))
+    tron_signer_min_trx_balance: Decimal = Field(default=Decimal("20.000000"))
+    tron_signer_mock: bool = False
 
     crypto_pay_enabled: bool = False
     crypto_pay_api_token: str | None = None
