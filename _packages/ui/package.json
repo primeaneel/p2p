@@ -11,7 +11,9 @@
     "./styles.css": "./src/styles/glass.css"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.10",
@@ -29,8 +31,12 @@
     "tailwind-merge": "^3.3.0"
   },
   "devDependencies": {
+    "@storybook/react-vite": "^10.6.9",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "storybook": "^10.6.9",
+    "tailwindcss": ">=4",
     "typescript": "^5"
   },
   "peerDependencies": {

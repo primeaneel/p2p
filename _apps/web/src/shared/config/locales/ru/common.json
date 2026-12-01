@@ -1,8 +1,7 @@
 {
-  "brand": "P2P QR Pay",
   "nav": {
-    "home": "Обзор",
-    "user": "Пользователь",
+    "home": "Дашборд",
+    "user": "Заявки",
     "wallet": "Кошелёк",
     "trader": "Трейдер",
     "admin": "Админ",
@@ -29,14 +28,20 @@
     "copied": "Скопировано"
   },
   "home": {
-    "badge": "СБП / НСПК • Liquid Glass Клиент",
-    "title": "P2P платформа оплаты QR-кодов",
-    "subtitle": "Единый клиент для пользователей, трейдеров, кошелька TRC-20 и центра арбитража на базе p2p_api.",
+    "badge": "Обзор",
+    "title": "Дашборд",
+    "subtitle": "Единое рабочее пространство для заявок, кошелька TRC-20, операций трейдера и арбитража.",
     "apiStatus": "Состояние API",
     "live": "В сети",
     "offline": "Недоступен",
+    "depositAction": "Пополнить",
+    "withdrawAction": "Вывести",
+    "quickQuoteTitle": "Быстрый расчёт",
+    "quickQuoteSubtitle": "Предварительный расчёт курса USDT/RUB перед созданием заявки.",
+    "activeProcessingTitle": "Активные операции",
+    "activeProcessingSubtitle": "Последние заявки и прогресс исполнения в реальном времени.",
     "cards": {
-      "userTitle": "Оплата по QR (User)",
+      "userTitle": "Оплата по QR",
       "userDesc": "Парсинг СБП QR, расчёт курса USDT/RUB, создание и отслеживание ордеров.",
       "walletTitle": "Кошелёк TRC-20",
       "walletDesc": "Балансы available/frozen, адрес пополнения, настройка 2FA и вывод USDT.",

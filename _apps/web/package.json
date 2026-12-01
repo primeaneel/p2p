@@ -8,7 +8,9 @@
     "start": "next start",
     "codegen": "orval --config ./orval.config.ts",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "storybook": "storybook dev -p 6007",
+    "build-storybook": "storybook build"
   },
   "dependencies": {
     "@p2p/ui": "workspace:*",
@@ -23,7 +25,9 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
+    "@storybook/react-vite": "^10.6.9",
     "@tailwindcss/turbopack": "4.3.5",
+    "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.13",
@@ -33,6 +37,7 @@
     "@vitejs/plugin-react": "6.3.0",
     "jsdom": "31.0.1",
     "orval": "8.51.0",
+    "storybook": "^10.6.9",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

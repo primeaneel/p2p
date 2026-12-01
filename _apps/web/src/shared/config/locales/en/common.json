@@ -1,9 +1,8 @@
 {
-  "brand": "P2P QR Pay",
   "nav": {
-    "home": "Overview",
-    "user": "User",
-    "wallet": "Wallet",
+    "home": "Dashboard",
+    "user": "Orders",
+    "wallet": "Wallets",
     "trader": "Trader",
     "admin": "Admin",
     "auth": "Sign In",
@@ -29,14 +28,20 @@
     "copied": "Copied"
   },
   "home": {
-    "badge": "SBP / NSPK • Liquid Glass Client",
-    "title": "P2P QR Payment Platform",
-    "subtitle": "Unified client for users, traders, TRC-20 wallet, and arbitration center powered by p2p_api.",
+    "badge": "Overview",
+    "title": "Dashboard",
+    "subtitle": "Unified workspace for orders, TRC-20 wallet, trader operations, and arbitration.",
     "apiStatus": "API Health",
     "live": "Online",
     "offline": "Offline",
+    "depositAction": "Deposit",
+    "withdrawAction": "Withdraw",
+    "quickQuoteTitle": "Quick Exchange",
+    "quickQuoteSubtitle": "Estimate USDT/RUB rate before creating an order.",
+    "activeProcessingTitle": "Active Processing",
+    "activeProcessingSubtitle": "Recent orders and real-time settlement progress.",
     "cards": {
-      "userTitle": "QR Payments (User)",
+      "userTitle": "QR Payments",
       "userDesc": "Parse SBP QR codes, lock USDT/RUB quote, create and track payment orders.",
       "walletTitle": "TRC-20 Wallet",
       "walletDesc": "Available/frozen balances, deposit address generation, 2FA setup, and USDT withdrawals.",
