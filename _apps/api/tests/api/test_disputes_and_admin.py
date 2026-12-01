@@ -48,7 +48,7 @@ async def test_dispute_split_screen_chat_and_penalty_verdict(
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -186,7 +186,7 @@ def test_admin_maintenance_fee_rate_and_tier_limits(test_env: TestEnv) -> None:
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     fee_resp = test_env.client.patch(
@@ -283,7 +283,7 @@ def test_merchant_open_dispute_endpoint_notifies_trader(
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -345,7 +345,7 @@ def test_merchant_open_dispute_endpoint_notifies_trader(
 
 @pytest.mark.anyio
 async def test_admin_audit_logs_sanitization(test_env: TestEnv) -> None:
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
 
     await record_audit_log(
         test_env.async_session,
@@ -397,7 +397,7 @@ async def test_resolve_dispute_on_already_paid_order(test_env: TestEnv) -> None:
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -530,7 +530,7 @@ def test_admin_withdrawals_management_flow(test_env: TestEnv) -> None:
     test_env.sync_session.add(trader)
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -663,7 +663,7 @@ def test_admin_orders_lookup_and_registry(test_env: TestEnv) -> None:
     test_env.sync_session.add_all([merchant, trader])
     test_env.sync_session.commit()
 
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
     trader_headers = {"X-Trader-Key": trader.api_key}
 
     test_env.client.post(
@@ -746,7 +746,7 @@ def test_admin_orders_lookup_and_registry(test_env: TestEnv) -> None:
 
 def test_admin_merchants_management_flow(test_env: TestEnv) -> None:
     """Verify admin merchant onboarding, registry listing, detail lookup, fee updating, direct ledger deposit, and audit logging."""
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
 
     create_resp = test_env.client.post(
         "/v1/admin/merchants",
@@ -825,7 +825,7 @@ def test_admin_merchants_management_flow(test_env: TestEnv) -> None:
 
 def test_admin_traders_management_flow(test_env: TestEnv) -> None:
     """Verify admin trader registration, listing, detail lookup, ban/unban lifecycle, and 404 handling."""
-    admin_headers = {"X-Admin-Key": test_env.settings.admin_api_key}
+    admin_headers = test_env.admin_headers
 
     create_resp = test_env.client.post(
         "/v1/admin/traders",
@@ -895,3 +895,81 @@ def test_admin_traders_management_flow(test_env: TestEnv) -> None:
     )
     assert missing_resp.status_code == 404
     assert missing_resp.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_admin_platform_settings_get_and_patch(test_env: TestEnv) -> None:
+    admin_headers = test_env.admin_headers
+
+    resp = test_env.client.get("/v1/admin/settings", headers=admin_headers)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert Decimal(data["spread_platform"]) == test_env.settings.default_platform_spread
+    assert Decimal(data["service_fee_rate"]) == Decimal("0.015000")
+    assert Decimal(data["trader_reward_rate"]) == Decimal("0.010000")
+
+    bad_resp = test_env.client.patch(
+        "/v1/admin/settings",
+        headers=admin_headers,
+        json={
+            "service_fee_rate": "0.010000",
+            "trader_reward_rate": "0.020000",
+        },
+    )
+    assert bad_resp.status_code == 400
+    assert "cannot exceed" in bad_resp.json()["error"]["message"]
+
+    patch_resp = test_env.client.patch(
+        "/v1/admin/settings",
+        headers=admin_headers,
+        json={
+            "spread_platform": "3.500000",
+            "service_fee_rate": "0.025000",
+            "trader_reward_rate": "0.020000",
+            "min_order_rub": "500.00",
+            "max_order_rub": "25000.00",
+        },
+    )
+    assert patch_resp.status_code == 200
+    patch_data = patch_resp.json()
+    assert patch_data["spread_platform"] == "3.500000"
+    assert patch_data["service_fee_rate"] == "0.025000"
+    assert patch_data["trader_reward_rate"] == "0.020000"
+    assert patch_data["min_order_rub"] == "500.00"
+    assert patch_data["max_order_rub"] == "25000.00"
+
+    get_resp = test_env.client.get("/v1/admin/settings", headers=admin_headers)
+    assert get_resp.status_code == 200
+    assert get_resp.json()["spread_platform"] == "3.500000"
+    assert get_resp.json()["service_fee_rate"] == "0.025000"
+
+
+def test_admin_tron_energy_status_and_rent(test_env: TestEnv) -> None:
+    """Admin can query Tron Energy status, Bandwidth, and initiate Energy rentals via Fee Station."""
+    admin_headers = test_env.admin_headers
+
+    status_resp = test_env.client.get(
+        "/v1/admin/blockchain/energy/status", headers=admin_headers
+    )
+    assert status_resp.status_code == 200
+    data = status_resp.json()
+    assert "energy_available" in data
+    assert "savings_estimate_standard" in data
+    assert data["standard_transfer_energy_needed"] == 32000
+    assert data["new_account_transfer_energy_needed"] == 65000
+    assert data["savings_estimate_standard"]["savings_percent"] == "80.95%"
+
+    rent_resp = test_env.client.post(
+        "/v1/admin/blockchain/energy/rent",
+        headers=admin_headers,
+        json={
+            "recipient_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+            "energy_amount": 32000,
+            "duration_hours": 1,
+        },
+    )
+    assert rent_resp.status_code == 200
+    rent_data = rent_resp.json()
+    assert rent_data["provider"] == "mock"
+    assert rent_data["energy_amount"] == 32000
+    assert rent_data["status"] == "delegated"
+    assert rent_data["cost_trx"] == "2.560000"

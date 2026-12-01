@@ -2,14 +2,95 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from decimal import Decimal
+from typing import Any
 
-from tronpy.keys import is_address
+from tronpy.keys import is_address, to_base58check_address
 
 USDT_TRC20_CONTRACT_MAINNET = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+USDT_TRC20_DECIMALS = 6
+USDT_TRC20_UNIT = Decimal("1000000")
 DEFAULT_TRC20_ENERGY_REQUIRED = 32_000
+DEFAULT_TRC20_ENERGY_NEW_ACCOUNT = 65_000
 DEFAULT_SUN_PER_ENERGY = 420
+DEFAULT_RENTAL_SUN_PER_ENERGY = 80
 SUN_PER_TRX = Decimal("1000000")
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedTrc20Transfer:
+    """Normalized representation of a confirmed TRC-20 token transfer on the Tron network."""
+
+    tx_hash: str
+    from_address: str
+    to_address: str
+    amount_usdt: Decimal
+    block_timestamp: int
+
+
+@dataclass(frozen=True, slots=True)
+class EnergySavingsCalculation:
+    """Calculated economic savings from renting Tron Energy via Fee Station vs direct TRX burn."""
+
+    energy_units: int
+    burn_trx: Decimal
+    rent_trx: Decimal
+    savings_trx: Decimal
+    savings_percent: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class EnergyRentalOrder:
+    """Representation of an on-demand Tron Energy delegation order via Fee Station."""
+
+    rental_id: str
+    provider: str
+    recipient_address: str
+    energy_amount: int
+    duration_hours: int
+    cost_trx: Decimal
+    status: str
+    tx_hash: str | None = None
+
+
+def calculate_energy_savings(
+    energy_units: int = DEFAULT_TRC20_ENERGY_REQUIRED,
+    *,
+    sun_per_energy_burn: int = DEFAULT_SUN_PER_ENERGY,
+    sun_per_energy_rent: int = DEFAULT_RENTAL_SUN_PER_ENERGY,
+) -> EnergySavingsCalculation:
+    """Calculate exact TRX cost comparison and percentage savings between burning TRX vs renting energy."""
+    burn_sun = energy_units * sun_per_energy_burn
+    rent_sun = energy_units * sun_per_energy_rent
+    burn_trx = Decimal(burn_sun) / SUN_PER_TRX
+    rent_trx = Decimal(rent_sun) / SUN_PER_TRX
+    savings_trx = burn_trx - rent_trx
+    savings_pct = (
+        (savings_trx / burn_trx * Decimal(100)).quantize(Decimal("0.01"))
+        if burn_trx > 0
+        else Decimal("0.00")
+    )
+    return EnergySavingsCalculation(
+        energy_units=energy_units,
+        burn_trx=burn_trx,
+        rent_trx=rent_trx,
+        savings_trx=savings_trx,
+        savings_percent=savings_pct,
+    )
+
+
+def normalize_tron_address(raw_address: str) -> str:
+    """Convert hex address format to Base58Check Tron address, or return stripped Base58 string."""
+    cleaned = raw_address.strip()
+    if cleaned.startswith("T"):
+        return cleaned
+    if cleaned.startswith("41"):
+        try:
+            return to_base58check_address(cleaned)
+        except Exception:
+            return cleaned
+    return cleaned
 
 
 def is_valid_trc20_address(address: str) -> bool:
@@ -22,9 +103,13 @@ def is_valid_trc20_address(address: str) -> bool:
         return False
 
 
-def is_usdt_trc20_contract(contract_address: str) -> bool:
-    """Check if address matches official Tether USDT TRC-20 contract."""
-    return contract_address.strip() == USDT_TRC20_CONTRACT_MAINNET
+def is_usdt_trc20_contract(
+    contract_address: str,
+    expected_contract: str | None = None,
+) -> bool:
+    """Check if address matches official Tether USDT TRC-20 contract (mainnet default or configured custom/testnet)."""
+    target = (expected_contract or USDT_TRC20_CONTRACT_MAINNET).strip()
+    return contract_address.strip() == target
 
 
 def estimate_trc20_transfer_fee_sun(
@@ -38,3 +123,70 @@ def estimate_trc20_transfer_fee_sun(
 def sun_to_trx(sun_amount: int) -> Decimal:
     """Convert amount in SUN (10^-6 TRX) to TRX Decimal."""
     return Decimal(sun_amount) / SUN_PER_TRX
+
+
+def _extract_trc20_raw_value(event_data: dict[str, Any]) -> str | None:
+    """Extract raw value string from either contract event or account transaction payload."""
+    if "result" in event_data and isinstance(event_data["result"], dict):
+        result_dict = event_data["result"]
+        return str(result_dict.get("value") or result_dict.get("1") or "")
+    if "value" in event_data:
+        return str(event_data["value"])
+    return None
+
+
+def _extract_trc20_parties(event_data: dict[str, Any]) -> tuple[str, str]:
+    """Extract from and to address strings from event payload."""
+    if "result" in event_data and isinstance(event_data["result"], dict):
+        result_dict = event_data["result"]
+        raw_from = str(result_dict.get("from") or result_dict.get("0") or "")
+        raw_to = str(result_dict.get("to") or result_dict.get("1") or "")
+        return normalize_tron_address(raw_from), normalize_tron_address(raw_to)
+    raw_from = str(event_data.get("from") or "")
+    raw_to = str(event_data.get("to") or "")
+    return normalize_tron_address(raw_from), normalize_tron_address(raw_to)
+
+
+def parse_trc20_transfer_event(
+    event_data: dict[str, Any],
+) -> ParsedTrc20Transfer | None:
+    """Parse a TronGrid TRC-20 Transfer event or transaction into a verified ParsedTrc20Transfer."""
+    tx_hash = (
+        event_data.get("transaction_id")
+        or event_data.get("transactionHash")
+        or event_data.get("tx_hash")
+    )
+    if not tx_hash or not isinstance(tx_hash, str):
+        return None
+
+    raw_val_str = _extract_trc20_raw_value(event_data)
+    if not raw_val_str:
+        return None
+
+    try:
+        raw_amount_int = int(raw_val_str)
+        if raw_amount_int <= 0:
+            return None
+        amount_usdt = Decimal(raw_amount_int) / USDT_TRC20_UNIT
+    except ValueError, ArithmeticError:
+        return None
+
+    from_addr, to_addr = _extract_trc20_parties(event_data)
+    if not from_addr or not to_addr:
+        return None
+
+    raw_timestamp = (
+        event_data.get("block_timestamp")
+        or event_data.get("blockTimestamp")
+        or event_data.get("timestamp")
+        or 0
+    )
+    block_timestamp = int(raw_timestamp)
+
+    return ParsedTrc20Transfer(
+        tx_hash=tx_hash.strip(),
+        from_address=from_addr,
+        to_address=to_addr,
+        amount_usdt=amount_usdt,
+        block_timestamp=block_timestamp,
+    )

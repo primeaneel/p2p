@@ -13,6 +13,7 @@ from p2p_domain.security import (
     generate_totp_secret,
     get_totp_provisioning_uri,
     hash_password,
+    validate_telegram_oauth_data,
     verify_password,
     verify_totp,
 )
@@ -93,3 +94,45 @@ def test_fernet_symmetric_encryption() -> None:
 
     decrypted = decrypt_symmetric(encrypted, key)
     assert decrypted == sensitive
+
+
+def test_telegram_oauth_validation() -> None:
+    """Verify Telegram Login Widget OAuth signature calculation and validation."""
+    import hashlib
+    import hmac
+    import time
+
+    bot_token = "123456789:ABCdefGHIjklMNOpqrsTUVwxyz12345"
+    auth_ts = int(time.time())
+    data = {
+        "id": 987654321,
+        "first_name": "Alice",
+        "username": "alice_crypto",
+        "auth_date": auth_ts,
+    }
+
+    check_str = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
+    secret_key = hashlib.sha256(bot_token.encode("utf-8")).digest()
+    expected_hash = hmac.new(
+        secret_key, check_str.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+
+    data_with_hash = {**data, "hash": expected_hash}
+    valid, user_info = validate_telegram_oauth_data(data_with_hash, bot_token)
+    assert valid is True
+    assert user_info["id"] == 987654321
+    assert user_info["username"] == "alice_crypto"
+
+    bad_data = {**data, "hash": "bad_hash_signature"}
+    valid_bad, _ = validate_telegram_oauth_data(bad_data, bot_token)
+    assert valid_bad is False
+
+    expired_data = {**data, "auth_date": auth_ts - 100_000}
+    check_exp = "\n".join(f"{k}={v}" for k, v in sorted(expired_data.items()))
+    exp_hash = hmac.new(
+        secret_key, check_exp.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    valid_exp, _ = validate_telegram_oauth_data(
+        {**expired_data, "hash": exp_hash}, bot_token, max_age_seconds=86400
+    )
+    assert valid_exp is False

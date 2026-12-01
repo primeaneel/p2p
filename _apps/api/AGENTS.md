@@ -25,8 +25,8 @@ backend-сервиса (`package = "api"`, `Python >= 3.15`).
   `v1/_mappers.py`). Бизнес-логика, SQL-запросы и расчеты балансов в роутерах **запрещены**;
 - `src/p2p_api/services/` — **транзакционные бизнес-сервисы** (`orders.py`, `ledger.py`,
   `finance_ops.py`, `trader.py`, `admin.py`, `audit.py`, `rate_provider.py`, `storage.py`,
-  `notifications.py`, legacy `merchant_portal.py`). Чистая математика, FSM и валидаторы делегируются
-  в `p2p_domain`;
+  `notifications.py`). Чистая математика, FSM и валидаторы делегируются в `p2p_domain`, операции с
+  S3 — в `p2p_storage`, получение котировок и Bybit WebSocket стример — в `p2p_rates`;
 - `src/p2p_api/db/` — `base.py` (`NAMING_CONVENTION`, `USDT_NUMERIC`, `RUB_NUMERIC`, `RATE_NUMERIC`,
   `JSONB_VARIANT`, `TimestampMixin`, `utcnow`), `models.py`, `session.py`, `redis.py`
   (`MAINTENANCE_MODE_KEY`, `is_maintenance_mode`, `redis_distributed_lock`);
@@ -91,15 +91,17 @@ backend-сервиса (`package = "api"`, `Python >= 3.15`).
 
 При работе с `_apps/api` учитывай фактическое состояние кода:
 
-- **Незавершенный черновик `api/v1/auth.py`:** файл не подключен в `main.py`, содержит
-  неиспользуемые импорты (ошибки `ruff F401`) и ссылается на отсутствующие `TokenRequest`,
-  `TokenResponse` и `password_hash` (ошибки `ty`). При доработке JWT-аутентификации добавь схемы,
-  поля и тесты по [docs/API_CONTRACTS.md](../../docs/API_CONTRACTS.md) и
-  [docs/DATA_MODEL.md](../../docs/DATA_MODEL.md).
-- **Legacy B2B-контур все еще смонтирован:** `Merchant`, `orders.py` (`/v1/orders/create`,
-  `X-Api-Key` / `X-Signature`), `merchant_portal.py`, `tasks/webhooks.py`, `TraderBankAccount` и
-  `TRADER_INSURANCE` пока присутствуют в коде и тестах. Не развивай этот контур; при миграции
-  приводи эндпоинты, модели и сервисы к модели `User / Trader / Admin` из `docs/`.
+- **Полноценная JWT-аутентификация (`api/v1/auth.py`):** подключена в `main.py` под префиксом
+  `/v1/auth`, поддерживает регистрацию пользователей/трейдеров, валидацию Telegram WebApp
+  `initData`, Argon2-хэширование, выпуск и обновление JWT-токенов (`HS256`) и двухфакторную проверку
+  TOTP (`RFC 6238`).
+- **Каноническая модель User / Trader / Admin:** API-маршруты полностью соответствуют контрактам
+  [docs/API_CONTRACTS.md](../../docs/API_CONTRACTS.md): `/v1/user/` (ордера, квоты, просмотр),
+  `/v1/trader/` (взятие, подтверждение, чеки, споры по просрочке), `/v1/admin/` (споры,
+  переназначения, аудит, мейнтенанс) и `/v1/wallet/` (TRC-20 депозиты и выводы).
+- **Пакетная модульность:** работа с хранилищем объектов вынесена в `_packages/storage`
+  (`p2p_storage`), стриминг котировок Bybit и кэширование в Redis — в `_packages/rates`
+  (`p2p_rates`).
 - **Тестовая среда (`tests/conftest.py`):** тесты запускаются на in-memory SQLite через
   `_AsyncSessionAdapter` и `fakeredis` с замоканным `eval` для Lua-лока, замоканными S3 и Telegram.
   Учитывай, что SQLite не исполняет PostgreSQL-триггеры и реальную конкурентную блокировку

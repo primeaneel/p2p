@@ -1,11 +1,25 @@
 """Pure domain package for P2P Processing Platform."""
 
 from p2p_domain.blockchain import (
+    DEFAULT_TRC20_ENERGY_NEW_ACCOUNT,
+    DEFAULT_TRC20_ENERGY_REQUIRED,
     USDT_TRC20_CONTRACT_MAINNET,
+    EnergyRentalOrder,
+    EnergySavingsCalculation,
+    ParsedTrc20Transfer,
+    calculate_energy_savings,
     estimate_trc20_transfer_fee_sun,
     is_usdt_trc20_contract,
     is_valid_trc20_address,
+    normalize_tron_address,
+    parse_trc20_transfer_event,
     sun_to_trx,
+)
+from p2p_domain.crypto_pay import (
+    CryptoPayInvoice,
+    CryptoPayTransfer,
+    compute_crypto_pay_signature,
+    verify_crypto_pay_signature,
 )
 from p2p_domain.enums import (
     AccountType,
@@ -20,6 +34,7 @@ from p2p_domain.enums import (
 )
 from p2p_domain.pdf_receipt import (
     ReceiptVerificationResult,
+    compute_receipt_content_hash,
     verify_pdf_receipt,
 )
 from p2p_domain.qr import (
@@ -42,6 +57,8 @@ from p2p_domain.security import (
     get_totp_provisioning_uri,
     hash_password,
     mask_api_key,
+    validate_telegram_oauth_data,
+    validate_telegram_webapp_data,
     verify_hmac_signature,
     verify_password,
     verify_totp,
@@ -49,19 +66,29 @@ from p2p_domain.security import (
 
 __all__ = [
     "AccountType",
+    "CryptoPayInvoice",
+    "CryptoPayTransfer",
+    "DEFAULT_TRC20_ENERGY_NEW_ACCOUNT",
+    "DEFAULT_TRC20_ENERGY_REQUIRED",
     "DisputeVerdict",
+    "EnergyRentalOrder",
+    "EnergySavingsCalculation",
     "LedgerDirection",
     "LedgerReferenceType",
     "OrderStatus",
     "OwnerType",
     "ParsedQr",
+    "ParsedTrc20Transfer",
     "ReceiptVerificationResult",
     "ReceiptVerificationStatus",
     "USDT_TRC20_CONTRACT_MAINNET",
     "UserRole",
     "WithdrawalStatus",
+    "calculate_energy_savings",
     "canonical_json_bytes",
+    "compute_crypto_pay_signature",
     "compute_hmac_sha256",
+    "compute_receipt_content_hash",
     "compute_totp",
     "create_jwt_token",
     "decode_jwt_token",
@@ -78,8 +105,13 @@ __all__ = [
     "is_usdt_trc20_contract",
     "is_valid_trc20_address",
     "mask_api_key",
+    "normalize_tron_address",
     "parse_and_validate_qr",
+    "parse_trc20_transfer_event",
     "sun_to_trx",
+    "validate_telegram_oauth_data",
+    "validate_telegram_webapp_data",
+    "verify_crypto_pay_signature",
     "verify_hmac_signature",
     "verify_pdf_receipt",
     "verify_password",

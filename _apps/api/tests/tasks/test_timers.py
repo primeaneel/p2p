@@ -58,7 +58,7 @@ async def test_expire_unclaimed_created_orders(
         "p2p_api.tasks.timers.dispatch_order_status_webhook", return_value=None
     )
 
-    expired = await _expire_unclaimed_created_orders(session, now=now)  # type: ignore[arg-type]
+    expired = await _expire_unclaimed_created_orders(session, now=now)
     assert expired == 1
 
     updated = (
@@ -100,7 +100,7 @@ async def test_handle_expired_processing_orders(
         "p2p_api.tasks.timers.dispatch_order_status_webhook", return_value=None
     )
 
-    processed = await _handle_expired_processing_orders(session, now=now)  # type: ignore[arg-type]
+    processed = await _handle_expired_processing_orders(session, now=now)
     assert processed == 1
     mock_reroute.assert_called_once()
     mock_webhook.assert_called_once()
@@ -146,7 +146,7 @@ async def test_handle_awaiting_receipt_timeouts(
         "p2p_api.tasks.timers.dispatch_order_status_webhook", return_value=None
     )
 
-    on_hold_count = await _handle_awaiting_receipt_timeouts(session, now=now)  # type: ignore[arg-type]
+    on_hold_count = await _handle_awaiting_receipt_timeouts(session, now=now)
     assert on_hold_count == 1
 
     updated = (
@@ -198,7 +198,7 @@ async def test_handle_on_hold_timeouts_to_dispute(
         "p2p_api.tasks.timers.dispatch_order_status_webhook", return_value=None
     )
 
-    dispute_count = await _handle_on_hold_timeouts(session, now=now)  # type: ignore[arg-type]
+    dispute_count = await _handle_on_hold_timeouts(session, now=now)
     assert dispute_count == 1
 
     updated = (
@@ -260,7 +260,7 @@ async def test_check_unresolved_dispute_slas(test_db: TestDbSession) -> None:
     stale_count = await _check_unresolved_dispute_slas(
         session,
         now=now,
-        sla_hours=24,  # type: ignore[arg-type]
+        sla_hours=24,
     )
     assert stale_count == 1
 
@@ -287,7 +287,6 @@ async def test_heal_stuck_order_states(
     session.add(trader)
     await session.commit()
 
-    # Stuck in awaiting_receipt without receipt_buffer_until
     order_stuck_awaiting = make_order(
         merchant_id=merchant.id,
         merchant_order_id="m-stuck-1",
@@ -296,7 +295,6 @@ async def test_heal_stuck_order_states(
         expires_at=now + timedelta(minutes=5),
         receipt_buffer_until=None,
     )
-    # Stuck in on_hold without on_hold_until
     order_stuck_hold = make_order(
         merchant_id=merchant.id,
         merchant_order_id="m-stuck-2",
@@ -309,7 +307,7 @@ async def test_heal_stuck_order_states(
     session.add(order_stuck_hold)
     await session.commit()
 
-    healed = await _heal_stuck_order_states(session, now=now)  # type: ignore[arg-type]
+    healed = await _heal_stuck_order_states(session, now=now)
     assert healed == 2
 
     ord1 = (
@@ -362,8 +360,8 @@ async def test_expire_unclaimed_created_orders_qr_expired(
         status=OrderStatus.CREATED.value,
         amount_rub=Decimal("3000.00"),
         amount_usdt=Decimal("30.000000"),
-        expires_at=now + timedelta(minutes=5),  # Order TTL not expired
-        qr_expires_at=now - timedelta(seconds=10),  # QR TTL expired!
+        expires_at=now + timedelta(minutes=5),
+        qr_expires_at=now - timedelta(seconds=10),
     )
     session.add(order)
     await session.commit()
@@ -372,7 +370,7 @@ async def test_expire_unclaimed_created_orders_qr_expired(
         "p2p_api.tasks.timers.dispatch_order_status_webhook", return_value=None
     )
 
-    expired = await _expire_unclaimed_created_orders(session, now=now)  # type: ignore[arg-type]
+    expired = await _expire_unclaimed_created_orders(session, now=now)
     assert expired == 1
 
     updated = (
@@ -409,7 +407,6 @@ async def test_heal_stuck_orphan_processing_and_stale_trader(
     session.add(trader)
     await session.commit()
 
-    # Orphan processing order (no trader assigned)
     order_orphan_proc = make_order(
         merchant_id=merchant.id,
         merchant_order_id="m-orphan-1",
@@ -418,7 +415,6 @@ async def test_heal_stuck_orphan_processing_and_stale_trader(
         expires_at=now + timedelta(minutes=5),
         qr_expires_at=now + timedelta(minutes=5),
     )
-    # Stale trader on created order
     order_stale_trader = make_order(
         merchant_id=merchant.id,
         merchant_order_id="m-stale-t-1",
@@ -430,7 +426,7 @@ async def test_heal_stuck_orphan_processing_and_stale_trader(
     session.add(order_stale_trader)
     await session.commit()
 
-    healed = await _heal_stuck_order_states(session, now=now)  # type: ignore[arg-type]
+    healed = await _heal_stuck_order_states(session, now=now)
     assert healed == 2
 
     ord1 = (
@@ -479,7 +475,7 @@ async def test_check_unresolved_dispute_slas_records_audit_log(
     stale_count = await _check_unresolved_dispute_slas(
         session,
         now=now,
-        sla_hours=24,  # type: ignore[arg-type]
+        sla_hours=24,
     )
     assert stale_count == 1
 

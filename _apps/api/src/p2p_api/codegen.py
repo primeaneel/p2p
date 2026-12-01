@@ -61,11 +61,11 @@ SECURITY_SCHEMES: dict[str, dict[str, Any]] = {
         "in": "header",
         "description": "Trader authentication token",
     },
-    "AdminKey": {
-        "type": "apiKey",
-        "name": "X-Admin-Key",
-        "in": "header",
-        "description": "Administrator / arbiter secret key",
+    "AdminAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Administrator / arbiter Bearer JWT access token",
     },
 }
 
@@ -167,7 +167,7 @@ class P2PApiClient:
         elif role == "trader" and self.trader_key:
             headers["X-Trader-Key"] = self.trader_key
         elif role == "admin" and self.admin_key:
-            headers["X-Admin-Key"] = self.admin_key
+            headers["Authorization"] = f"Bearer {{self.admin_key}}"
         return headers
 
     async def get_health(self) -> dict[str, Any]:

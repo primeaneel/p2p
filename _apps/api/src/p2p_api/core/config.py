@@ -21,7 +21,6 @@ class Settings(BaseSettings):
     environment: str = "local"
     debug: bool = False
     log_level: str = "INFO"
-    admin_api_key: str = "adm_dev_secret_change_me"
 
     database_url: str = "postgresql+asyncpg://p2p:p2p@localhost:5432/p2p"
     db_pool_size: int = 10
@@ -38,7 +37,7 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str = "http://localhost:4317"
 
     order_ttl_seconds: int = 600
-    qr_min_remaining_ttl_seconds: int = 120
+    qr_min_remaining_ttl_seconds: int = 90
     awaiting_receipt_buffer_seconds: int = 300
     on_hold_timeout_seconds: int = 3600
     trader_max_cancels_per_hour: int = 3
@@ -49,6 +48,58 @@ class Settings(BaseSettings):
     rate_cache_ttl_seconds: int = 30
     default_exchange_rate: Decimal = Field(default=Decimal("90.000000"))
     default_platform_spread: Decimal = Field(default=Decimal("2.500000"))
+
+    bybit_ws_enabled: bool = True
+    bybit_ws_url: str = "wss://stream.bybit.com/v5/public/spot"
+    bybit_ws_symbol: str = "USDTRUB"
+    bybit_ws_ping_interval_seconds: float = 20.0
+    bybit_ws_cache_ttl_seconds: int = 60
+
+    tron_listener_enabled: bool = False
+    tron_api_url: str = "https://api.trongrid.io"
+    tron_api_key: str | None = None
+    tron_usdt_contract: str = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+    tron_poll_interval_seconds: float = 15.0
+    tron_min_confirmations: int = 19
+
+    tron_fee_station_enabled: bool = False
+    tron_fee_station_provider: str = "mock"  # "mock", "feee_io", "tronify"
+    tron_fee_station_api_url: str = "https://api.feee.io"
+    tron_fee_station_api_key: str | None = None
+    tron_hot_wallet_address: str | None = None
+    tron_energy_min_threshold: int = 32_000
+    tron_energy_rental_duration_hours: int = 1
+
+    crypto_pay_enabled: bool = False
+    crypto_pay_api_token: str | None = None
+    crypto_pay_base_url: str = "https://pay.crypt.bot/api"
+    crypto_pay_asset: str = "USDT"
+    crypto_pay_invoice_expires_in_seconds: int = 3600
+    crypto_pay_mock: bool = False
+
+    cors_allowed_origins: list[str] = Field(
+        default_factory=lambda: [
+            "http://localhost:3000",
+            "http://localhost:5173",
+            "http://localhost:8000",
+        ]
+    )
+    cors_allow_credentials: bool = True
+    cors_allow_methods: list[str] = Field(default_factory=lambda: ["*"])
+    cors_allow_headers: list[str] = Field(default_factory=lambda: ["*"])
+    security_hsts_seconds: int = 31536000
+    security_hsts_include_subdomains: bool = True
+    security_hsts_preload: bool = True
+
+    rate_limit_enabled: bool = True
+    rate_limit_login_per_minute: int = 10
+    rate_limit_2fa_per_minute: int = 5
+    rate_limit_order_create_per_minute: int = 20
+    rate_limit_general_per_minute: int = 120
+
+    db_statement_timeout_ms: int = 5000
+    db_idle_in_transaction_session_timeout_ms: int = 3000
+    db_lock_timeout_ms: int = 2000
 
     min_withdrawal_usdt: Decimal = Field(default=Decimal("50.000000"))
     default_network_fee_usdt: Decimal = Field(default=Decimal("1.500000"))
@@ -65,8 +116,10 @@ class Settings(BaseSettings):
 
     telegram_bot_token: str | None = None
     telegram_api_url: str = "http://localhost:8088/v1/telegram"
+    telegram_ops_chat_id: str | None = None
 
     webhook_timeout_seconds: float = 5.0
+
     s3_endpoint_url: str = "http://localhost:9000"
     s3_public_endpoint_url: str | None = None
     s3_access_key: str = "minioadmin"

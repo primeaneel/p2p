@@ -28,12 +28,27 @@
 
 ### Эндпоинты аутентификации (`/v1/auth`)
 
-- `POST /v1/auth/register` — регистрация учетной записи (`email` или `telegram_id`, `password`,
+- `POST /v1/auth/register` — регистрация учетной записи (`telegram_id`, `password`,
   `role: "user" | "trader"` — создание `admin` через публичную регистрацию запрещено ->
   `403 FORBIDDEN`).
-- `POST /v1/auth/login` — вход по `email`/`telegram_id` + `password`; возвращает `access_token`,
-  `refresh_token`, `token_type: "bearer"`, `expires_in`.
+- `POST /v1/auth/login` — вход по `telegram_id` или `username` + `password` (включая вход
+  администратора); возвращает `access_token`, `refresh_token`, `token_type: "bearer"`, `expires_in`.
+- `POST /v1/auth/telegram/oauth` — авторизация и авторегистрация через Telegram Login Widget
+  (OAuth); валидация HMAC-SHA256 подписи по спецификации Telegram с ключом `SHA-256(bot_token)`.
+- `GET /v1/auth/telegram/callback` — OAuth-редирект с query-параметрами Telegram Login Widget (`id`,
+  `auth_date`, `hash` и др.).
 - `POST /v1/auth/refresh` — обмен валидного refresh-токена на новую пару токенов.
+- `POST /v1/auth/2fa/verify` — валидация 6-значного TOTP-кода текущего пользователя.
+
+### Аутентификация администратора (`role = admin`)
+
+- Статичный `admin_api_key` полностью удален из конфигурации платформы.
+- Учетные данные администратора (`username = "admin"`, сгенерированный стойкий пароль и стартовый
+  JWT-токен) генерируются динамически при запуске приложения (`lifespan`) и выводятся в логи
+  сервиса.
+- Все маршруты администрирования (`/v1/admin/*`) требуют заголовок
+  `Authorization: Bearer <admin_access_token>`. Попытка доступа с правами обычной роли возвращает
+  `403 FORBIDDEN`.
 
 ---
 

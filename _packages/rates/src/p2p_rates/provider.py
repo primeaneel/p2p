@@ -73,14 +73,20 @@ class RateProvider:
         self._redis = redis_client
 
     async def get_usdt_rub_rate(self, *, force_refresh: bool = False) -> Decimal:
-        """Return reference USDT/RUB exchange rate as quantized Decimal."""
+        """Return reference USDT/RUB exchange rate as quantized Decimal with multi-tier fallback."""
         if not force_refresh and self._redis is not None:
-            cached = await self._redis.get(RATE_CACHE_KEY)
-            if cached is not None:
-                try:
-                    return quantize_usdt(Decimal(str(cached)))
-                except InvalidOperation:
-                    logger.warning("Invalid cached exchange rate ignored")
+            try:
+                cached = await self._redis.get(RATE_CACHE_KEY)
+                if cached is not None:
+                    try:
+                        return quantize_usdt(Decimal(str(cached)))
+                    except InvalidOperation:
+                        logger.warning("Invalid cached exchange rate ignored")
+            except Exception as exc:
+                logger.warning(
+                    "Redis rate cache read failed; continuing with fallback provider: %s",
+                    exc,
+                )
 
         if self._settings.rate_provider_url:
             try:
@@ -93,11 +99,17 @@ class RateProvider:
                     raw_rate = str(data["rate"])
                     rate = quantize_usdt(Decimal(raw_rate))
                     if rate > Decimal("0") and self._redis is not None:
-                        await self._redis.set(
-                            RATE_CACHE_KEY,
-                            str(rate),
-                            ex=self._settings.rate_cache_ttl_seconds,
-                        )
+                        try:
+                            await self._redis.set(
+                                RATE_CACHE_KEY,
+                                str(rate),
+                                ex=self._settings.rate_cache_ttl_seconds,
+                            )
+                        except Exception as exc:
+                            logger.warning(
+                                "Failed to cache rate in Redis; returning fetched rate anyway: %s",
+                                exc,
+                            )
                     return rate
             except Exception as exc:
                 logger.warning(

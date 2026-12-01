@@ -46,7 +46,6 @@ def test_mock_server_rate_webhooks_payouts_and_telegram() -> None:
         == "94.500000"
     )
 
-    # Inject 1 failure to test Celery retry simulation
     dispatch(
         state,
         method="POST",

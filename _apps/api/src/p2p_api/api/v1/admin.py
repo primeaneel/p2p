@@ -1,4 +1,4 @@
-"""Admin & Dispute Resolution Center API v1 endpoints ([MVP])."""
+"""Admin & Dispute Resolution Center API v1 endpoints."""
 
 from __future__ import annotations
 
@@ -6,6 +6,10 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
+from p2p_domain.blockchain import (
+    DEFAULT_TRC20_ENERGY_NEW_ACCOUNT,
+    DEFAULT_TRC20_ENERGY_REQUIRED,
+)
 from p2p_domain.enums import AccountType, OwnerType
 
 from p2p_api.api.deps import AuthAdminDep, DbSessionDep, RedisDep, SettingsDep
@@ -17,6 +21,8 @@ from p2p_api.api.schemas import (
     AdminMerchantResponse,
     AdminMerchantUpdateRequest,
     AdminOrderDetailResponse,
+    AdminSettingsResponse,
+    AdminSettingsUpdateRequest,
     AdminTraderCreateRequest,
     AdminTraderDetailResponse,
     AdminTraderResponse,
@@ -35,6 +41,9 @@ from p2p_api.api.schemas import (
     TraderDepositRequest,
     TraderDepositResponse,
     TraderOrderSummaryResponse,
+    TronEnergyRentRequest,
+    TronEnergyRentResponse,
+    TronEnergyStatusResponse,
     WithdrawalConfirmRequest,
     WithdrawalFailRequest,
     WithdrawalResponse,
@@ -60,6 +69,7 @@ from p2p_api.services.admin import (
     get_admin_trader,
     get_dispute_details,
     get_platform_pnl_report,
+    get_platform_settings,
     list_admin_orders,
     list_audit_logs,
     list_disputes,
@@ -68,6 +78,7 @@ from p2p_api.services.admin import (
     set_maintenance_mode,
     update_merchant_fee_rate,
     update_merchant_status,
+    update_platform_settings,
     update_trader_ban_status,
 )
 from p2p_api.services.finance_ops import (
@@ -81,6 +92,7 @@ from p2p_api.services.orders import (
     dispatch_order_status_webhook,
     resolve_dispute,
 )
+from p2p_api.services.tron_energy import TronFeeStationService
 from p2p_api.tasks.webhooks import redeliver_order_webhook_async
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
@@ -111,6 +123,35 @@ async def toggle_maintenance_status(
         enabled=payload.enabled,
     )
     return MaintenanceModeResponse(maintenance_mode=enabled)
+
+
+@router.get("/settings", response_model=AdminSettingsResponse)
+async def get_settings_endpoint(
+    _admin: AuthAdminDep,
+    settings: SettingsDep,
+    redis_client: RedisDep,
+) -> AdminSettingsResponse:
+    """Read global platform parameters and financial tariffs."""
+    data = await get_platform_settings(settings, redis_client)
+    return AdminSettingsResponse(**data)
+
+
+@router.patch("/settings", response_model=AdminSettingsResponse)
+async def patch_settings_endpoint(
+    payload: AdminSettingsUpdateRequest,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+    redis_client: RedisDep,
+) -> AdminSettingsResponse:
+    """Update global platform parameters (spread, fees, order limits) with audit logging."""
+    data = await update_platform_settings(
+        session,
+        settings=settings,
+        redis_client=redis_client,
+        payload=payload,
+    )
+    return AdminSettingsResponse(**data)
 
 
 @router.patch("/merchants/{merchant_id}/fee-rate")
@@ -628,3 +669,72 @@ async def admin_unban_trader(
         session, trader_id=trader_id, is_banned=False
     )
     return to_admin_trader_response(trader)
+
+
+@router.get("/blockchain/energy/status", response_model=TronEnergyStatusResponse)
+async def admin_get_tron_energy_status(
+    _admin: AuthAdminDep,
+    settings: SettingsDep,
+    redis_client: RedisDep,
+) -> TronEnergyStatusResponse:
+    """Return Tron Energy, Bandwidth, TRX balance and Fee Station savings metrics."""
+    service = TronFeeStationService(settings, redis_client=redis_client)
+    hot_wallet = settings.tron_hot_wallet_address
+    resources = await service.get_account_resources(hot_wallet) if hot_wallet else None
+    savings_std = service.get_savings_estimate(DEFAULT_TRC20_ENERGY_REQUIRED)
+    savings_new = service.get_savings_estimate(DEFAULT_TRC20_ENERGY_NEW_ACCOUNT)
+
+    return TronEnergyStatusResponse(
+        hot_wallet_address=hot_wallet,
+        fee_station_enabled=settings.tron_fee_station_enabled,
+        provider=settings.tron_fee_station_provider,
+        energy_limit=resources.energy_limit if resources else 0,
+        energy_used=resources.energy_used if resources else 0,
+        energy_available=resources.energy_available if resources else 0,
+        bandwidth_limit=resources.bandwidth_limit if resources else 0,
+        bandwidth_used=resources.bandwidth_used if resources else 0,
+        bandwidth_available=resources.bandwidth_available if resources else 0,
+        trx_balance=f"{resources.trx_balance:.6f}" if resources else "0.000000",
+        standard_transfer_energy_needed=DEFAULT_TRC20_ENERGY_REQUIRED,
+        new_account_transfer_energy_needed=DEFAULT_TRC20_ENERGY_NEW_ACCOUNT,
+        savings_estimate_standard={
+            "energy_units": str(savings_std.energy_units),
+            "burn_trx": f"{savings_std.burn_trx:.6f}",
+            "rent_trx": f"{savings_std.rent_trx:.6f}",
+            "savings_trx": f"{savings_std.savings_trx:.6f}",
+            "savings_percent": f"{savings_std.savings_percent:.2f}%",
+        },
+        savings_estimate_new_account={
+            "energy_units": str(savings_new.energy_units),
+            "burn_trx": f"{savings_new.burn_trx:.6f}",
+            "rent_trx": f"{savings_new.rent_trx:.6f}",
+            "savings_trx": f"{savings_new.savings_trx:.6f}",
+            "savings_percent": f"{savings_new.savings_percent:.2f}%",
+        },
+    )
+
+
+@router.post("/blockchain/energy/rent", response_model=TronEnergyRentResponse)
+async def admin_rent_tron_energy(
+    payload: TronEnergyRentRequest,
+    _admin: AuthAdminDep,
+    settings: SettingsDep,
+    redis_client: RedisDep,
+) -> TronEnergyRentResponse:
+    """Rent Tron Energy via Fee Station for an address."""
+    service = TronFeeStationService(settings, redis_client=redis_client)
+    order = await service.rent_energy(
+        recipient_address=payload.recipient_address,
+        energy_amount=payload.energy_amount,
+        duration_hours=payload.duration_hours,
+    )
+    return TronEnergyRentResponse(
+        rental_id=order.rental_id,
+        provider=order.provider,
+        recipient_address=order.recipient_address,
+        energy_amount=order.energy_amount,
+        duration_hours=order.duration_hours,
+        cost_trx=f"{order.cost_trx:.6f}",
+        status=order.status,
+        tx_hash=order.tx_hash,
+    )

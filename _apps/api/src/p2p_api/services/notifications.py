@@ -1,4 +1,4 @@
-"""Notification service for trader Telegram alerts and order events ([MVP] §4.2)."""
+"""Notification service for trader Telegram alerts and order events."""
 
 from __future__ import annotations
 

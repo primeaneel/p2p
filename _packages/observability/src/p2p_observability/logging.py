@@ -17,6 +17,8 @@ merchant_id_var: ContextVar[str | None] = ContextVar("merchant_id", default=None
 trader_id_var: ContextVar[str | None] = ContextVar("trader_id", default=None)
 user_id_var: ContextVar[str | None] = ContextVar("user_id", default=None)
 role_var: ContextVar[str | None] = ContextVar("role", default=None)
+client_ip_var: ContextVar[str | None] = ContextVar("client_ip", default=None)
+user_agent_var: ContextVar[str | None] = ContextVar("user_agent", default=None)
 
 SENSITIVE_KEYS = frozenset(
     {
@@ -65,6 +67,8 @@ def bind_log_context(
     trader_id: str | None = None,
     user_id: str | None = None,
     role: str | None = None,
+    client_ip: str | None = None,
+    user_agent: str | None = None,
 ) -> None:
     """Bind request/task identifiers to ContextVars for structured logging."""
     if trace_id is not None:
@@ -79,6 +83,10 @@ def bind_log_context(
         user_id_var.set(user_id)
     if role is not None:
         role_var.set(role)
+    if client_ip is not None:
+        client_ip_var.set(client_ip)
+    if user_agent is not None:
+        user_agent_var.set(user_agent)
 
 
 def clear_log_context() -> None:
@@ -89,6 +97,18 @@ def clear_log_context() -> None:
     trader_id_var.set(None)
     user_id_var.set(None)
     role_var.set(None)
+    client_ip_var.set(None)
+    user_agent_var.set(None)
+
+
+def get_current_client_ip() -> str | None:
+    """Return active client IP address from ContextVar."""
+    return client_ip_var.get()
+
+
+def get_current_user_agent() -> str | None:
+    """Return active HTTP User-Agent string from ContextVar."""
+    return user_agent_var.get()
 
 
 def get_current_trace_id() -> str | None:
@@ -122,6 +142,8 @@ class JsonLogFormatter(logging.Formatter):
             "message": record.getMessage(),
             "trace_id": otel_trace_id or trace_id_var.get(),
             "span_id": otel_span_id,
+            "client_ip": getattr(record, "client_ip", None) or client_ip_var.get(),
+            "user_agent": getattr(record, "user_agent", None) or user_agent_var.get(),
             "order_id": getattr(record, "order_id", None) or order_id_var.get(),
             "user_id": getattr(record, "user_id", None) or user_id_var.get(),
             "role": getattr(record, "role", None) or role_var.get(),

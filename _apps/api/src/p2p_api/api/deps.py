@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import hmac
 from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Header, Request
-from p2p_domain.exceptions import UnauthorizedError
+from p2p_domain.enums import UserRole
+from p2p_domain.exceptions import ForbiddenError, UnauthorizedError
 from p2p_domain.security import decode_jwt_token, verify_hmac_signature
 from p2p_observability.logging import bind_log_context
 from redis.asyncio import Redis
@@ -145,15 +145,45 @@ async def authenticate_trader(
 
 
 async def authenticate_admin(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_request_settings)],
-    x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
-) -> str:
-    """Authenticate admin/arbiter requests via constant-time X-Admin-Key verification."""
-    if not x_admin_key or not hmac.compare_digest(
-        x_admin_key.strip(), settings.admin_api_key
-    ):
-        raise UnauthorizedError("Invalid or missing X-Admin-Key")
-    return "admin"
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+    x_admin_token: Annotated[str | None, Header(alias="X-Admin-Token")] = None,
+) -> User:
+    """Authenticate admin/arbiter requests via Bearer JWT token with admin role."""
+    token: str | None = None
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.removeprefix("Bearer ").strip()
+    elif x_admin_token:
+        token = x_admin_token.strip()
+
+    if not token:
+        raise UnauthorizedError("Missing Authorization Bearer header")
+
+    try:
+        claims = decode_jwt_token(token, settings.jwt_secret_key)
+    except Exception as exc:
+        raise UnauthorizedError("Invalid or expired JWT token") from exc
+
+    if claims.get("role") != UserRole.ADMIN.value:
+        raise ForbiddenError("Admin privileges required")
+
+    sub = claims.get("sub")
+    if not sub:
+        raise UnauthorizedError("Token subject is missing")
+
+    try:
+        user_uuid = UUID(str(sub))
+    except ValueError as exc:
+        raise UnauthorizedError("Invalid admin user ID in token") from exc
+
+    stmt = select(User).where(User.id == user_uuid, User.is_banned.is_(False))
+    user = (await session.execute(stmt)).scalar_one_or_none()
+    if user is None or user.role != UserRole.ADMIN.value:
+        raise UnauthorizedError("Admin user not found, banned, or role mismatch")
+
+    bind_log_context(user_id=str(user.id), role="admin")
+    return user
 
 
 SettingsDep = Annotated[Settings, Depends(get_request_settings)]
@@ -162,4 +192,4 @@ RedisDep = Annotated[Redis, Depends(get_redis)]
 AuthMerchantDep = Annotated[AuthenticatedRequest, Depends(authenticate_merchant)]
 AuthUserDep = Annotated[User, Depends(authenticate_current_user)]
 AuthTraderDep = Annotated[Trader, Depends(authenticate_trader)]
-AuthAdminDep = Annotated[str, Depends(authenticate_admin)]
+AuthAdminDep = Annotated[User, Depends(authenticate_admin)]

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from pypdf import PdfReader
@@ -48,6 +49,10 @@ _AMOUNT_RE = re.compile(
 _DATETIME_RE = re.compile(
     r"(\d{2}\.\d{2}\.\d{4}\s+\d{2}:\d{2}(?::\d{2})?|\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2})"
 )
+_OPERATION_ID_RE = re.compile(
+    r"(?:номер операции|код операции|транзакция|номер транзакции|идентификатор операции|operation id|transaction id|auth code|код авторизации)[:\s#]*([0-9a-zA-Z\-_]+)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +64,38 @@ class ReceiptVerificationResult:
     pdf_creator: str | None
     parsed_amount_rub: Decimal | None
     parsed_paid_at: datetime | None
+    content_hash: str | None = None
+    raw_sha256: str | None = None
+    operation_id: str | None = None
     failure_reason: str | None = None
+
+
+def compute_receipt_content_hash(
+    pdf_bytes: bytes,
+    extracted_text: str | None = None,
+) -> str:
+    """Compute deterministic SHA-256 perceptual content hash of receipt text and payment tokens."""
+    if extracted_text is None:
+        try:
+            reader = PdfReader(io.BytesIO(pdf_bytes))
+            extracted_text = "\n".join(
+                (page.extract_text() or "") for page in reader.pages
+            )
+        except Exception:
+            extracted_text = ""
+
+    cleaned_tokens = re.sub(r"[^\w\d]", "", extracted_text.lower())
+    if len(cleaned_tokens) < 16:
+        return hashlib.sha256(pdf_bytes).hexdigest()
+    return hashlib.sha256(cleaned_tokens.encode("utf-8")).hexdigest()
+
+
+def _parse_operation_id_from_text(text: str) -> str | None:
+    """Extract bank transaction or operation identifier from receipt text."""
+    match = _OPERATION_ID_RE.search(text)
+    if not match:
+        return None
+    return match.group(1).strip()
 
 
 def _parse_amount_from_text(text: str) -> Decimal | None:
@@ -101,8 +137,13 @@ def verify_pdf_receipt(
     mime_type: str,
     expected_amount_rub: Decimal,
     order_accepted_at: datetime,
+    order_expires_at: datetime | None = None,
+    expected_receiver: str | None = None,
+    buffer_seconds: int = 0,
 ) -> ReceiptVerificationResult:
-    """Verify PDF metadata and parsed payment attributes without throwing on failure."""
+    """Verify PDF metadata, perceptual content hash, and parsed payment attributes."""
+    raw_sha256 = hashlib.sha256(pdf_bytes).hexdigest()
+
     if mime_type.lower() != "application/pdf":
         return ReceiptVerificationResult(
             verified=False,
@@ -110,6 +151,7 @@ def verify_pdf_receipt(
             pdf_creator=None,
             parsed_amount_rub=None,
             parsed_paid_at=None,
+            raw_sha256=raw_sha256,
             failure_reason="Only application/pdf MIME type is allowed",
         )
 
@@ -122,6 +164,7 @@ def verify_pdf_receipt(
             pdf_creator=None,
             parsed_amount_rub=None,
             parsed_paid_at=None,
+            raw_sha256=raw_sha256,
             failure_reason=f"Unreadable PDF document: {exc}",
         )
 
@@ -137,6 +180,7 @@ def verify_pdf_receipt(
             pdf_creator=creator,
             parsed_amount_rub=None,
             parsed_paid_at=None,
+            raw_sha256=raw_sha256,
             failure_reason="PDF generated or modified by disallowed graphic editor",
         )
 
@@ -147,12 +191,17 @@ def verify_pdf_receipt(
             pdf_creator=creator,
             parsed_amount_rub=None,
             parsed_paid_at=None,
+            raw_sha256=raw_sha256,
             failure_reason="PDF generator is not in trusted bank whitelist",
         )
 
     extracted_text = "\n".join((page.extract_text() or "") for page in reader.pages)
     parsed_amount = _parse_amount_from_text(extracted_text)
     parsed_paid_at = _parse_datetime_from_text(extracted_text)
+    operation_id = _parse_operation_id_from_text(extracted_text)
+    content_hash = compute_receipt_content_hash(
+        pdf_bytes, extracted_text=extracted_text
+    )
 
     if parsed_amount is None or parsed_amount != quantize_rub(expected_amount_rub):
         return ReceiptVerificationResult(
@@ -161,6 +210,9 @@ def verify_pdf_receipt(
             pdf_creator=creator,
             parsed_amount_rub=parsed_amount,
             parsed_paid_at=parsed_paid_at,
+            content_hash=content_hash,
+            raw_sha256=raw_sha256,
+            operation_id=operation_id,
             failure_reason="Parsed PDF amount is missing or mismatches order amount",
         )
 
@@ -169,15 +221,54 @@ def verify_pdf_receipt(
         if order_accepted_at.tzinfo is not None
         else order_accepted_at.replace(tzinfo=UTC)
     )
-    if parsed_paid_at is None or parsed_paid_at <= accepted_utc:
+    min_allowed = accepted_utc - timedelta(seconds=buffer_seconds)
+    if parsed_paid_at is None or parsed_paid_at <= min_allowed:
         return ReceiptVerificationResult(
             verified=False,
             pdf_producer=producer,
             pdf_creator=creator,
             parsed_amount_rub=parsed_amount,
             parsed_paid_at=parsed_paid_at,
+            content_hash=content_hash,
+            raw_sha256=raw_sha256,
+            operation_id=operation_id,
             failure_reason="Parsed receipt timestamp must be strictly after order.accepted_at",
         )
+
+    if order_expires_at is not None:
+        expires_utc = (
+            order_expires_at
+            if order_expires_at.tzinfo is not None
+            else order_expires_at.replace(tzinfo=UTC)
+        )
+        max_allowed = expires_utc + timedelta(seconds=buffer_seconds)
+        if parsed_paid_at > max_allowed:
+            return ReceiptVerificationResult(
+                verified=False,
+                pdf_producer=producer,
+                pdf_creator=creator,
+                parsed_amount_rub=parsed_amount,
+                parsed_paid_at=parsed_paid_at,
+                content_hash=content_hash,
+                raw_sha256=raw_sha256,
+                operation_id=operation_id,
+                failure_reason="Parsed receipt timestamp exceeds order expiration window",
+            )
+
+    if expected_receiver and expected_receiver.strip():
+        req_token = expected_receiver.strip().lower()
+        if req_token not in extracted_text.lower():
+            return ReceiptVerificationResult(
+                verified=False,
+                pdf_producer=producer,
+                pdf_creator=creator,
+                parsed_amount_rub=parsed_amount,
+                parsed_paid_at=parsed_paid_at,
+                content_hash=content_hash,
+                raw_sha256=raw_sha256,
+                operation_id=operation_id,
+                failure_reason=f"Receipt receiver details do not match expected order receiver ({expected_receiver})",
+            )
 
     return ReceiptVerificationResult(
         verified=True,
@@ -185,5 +276,8 @@ def verify_pdf_receipt(
         pdf_creator=creator,
         parsed_amount_rub=parsed_amount,
         parsed_paid_at=parsed_paid_at,
+        content_hash=content_hash,
+        raw_sha256=raw_sha256,
+        operation_id=operation_id,
         failure_reason=None,
     )

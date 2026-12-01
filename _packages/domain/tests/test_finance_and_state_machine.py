@@ -143,6 +143,18 @@ def test_trc20_blockchain_validation_and_fees() -> None:
 
     assert is_usdt_trc20_contract(USDT_TRC20_CONTRACT_MAINNET) is True
     assert is_usdt_trc20_contract("TR7FakeContract") is False
+    assert (
+        is_usdt_trc20_contract(
+            "TCustomContract123", expected_contract="TCustomContract123"
+        )
+        is True
+    )
+    assert (
+        is_usdt_trc20_contract(
+            USDT_TRC20_CONTRACT_MAINNET, expected_contract="TCustomContract123"
+        )
+        is False
+    )
 
     fee_sun = estimate_trc20_transfer_fee_sun(
         energy_required=32_000, sun_per_energy=420
@@ -150,3 +162,21 @@ def test_trc20_blockchain_validation_and_fees() -> None:
     assert fee_sun == 13_440_000
     fee_trx = sun_to_trx(fee_sun)
     assert fee_trx == Decimal("13.44")
+
+    from p2p_domain.blockchain import (
+        DEFAULT_TRC20_ENERGY_NEW_ACCOUNT,
+        DEFAULT_TRC20_ENERGY_REQUIRED,
+        calculate_energy_savings,
+    )
+
+    savings_standard = calculate_energy_savings(DEFAULT_TRC20_ENERGY_REQUIRED)
+    assert savings_standard.burn_trx == Decimal("13.44")
+    assert savings_standard.rent_trx == Decimal("2.56")
+    assert savings_standard.savings_trx == Decimal("10.88")
+    assert savings_standard.savings_percent == Decimal("80.95")
+
+    savings_new_acc = calculate_energy_savings(DEFAULT_TRC20_ENERGY_NEW_ACCOUNT)
+    assert savings_new_acc.burn_trx == Decimal("27.3")
+    assert savings_new_acc.rent_trx == Decimal("5.2")
+    assert savings_new_acc.savings_trx == Decimal("22.1")
+    assert savings_new_acc.savings_percent == Decimal("80.95")

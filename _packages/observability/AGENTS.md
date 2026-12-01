@@ -34,8 +34,8 @@
 ## 2. Карта модулей
 
 - `src/p2p_observability/logging.py`:
-  - `ContextVar` контекст: `trace_id_var`, `order_id_var`, `merchant_id_var` (legacy),
-    `trader_id_var`;
+  - `ContextVar` контекст: `trace_id_var`, `order_id_var`, `user_id_var`, `trader_id_var`,
+    `role_var`, `merchant_id_var` (legacy);
   - `bind_log_context(...)`, `clear_log_context()`, `get_current_trace_id()`;
   - `SENSITIVE_KEYS` и `sanitize_payload(data)` — заменяет чувствительные значения (включая
     вложенные `dict` и `list`) на `"[REDACTED]"`;
@@ -78,13 +78,13 @@
 
 ## 4. Статус соответствия целевому MVP (`docs/`)
 
-- В `logging.py` сейчас используется `merchant_id_var` и поле `"merchant_id"` в JSON-пейлоаде. По
-  целевой документации ([docs/STYLEGUIDE.md](../../docs/STYLEGUIDE.md),
-  [docs/DATA_MODEL.md](../../docs/DATA_MODEL.md)) вместо мерчанта должен пробрасываться `user_id`
-  (`user_id_var`). При миграции обнови также `audit.py`, `main.py` и тесты.
-- В `SENSITIVE_KEYS` / маркеры `sanitize_payload` при миграции к JWT и 2FA стоит явно добавить
-  `x-2fa-code`, `totp_code`, `jwt` (маркер `"token"` уже покрывает `access_token` / `refresh_token`,
-  но не `x-2fa-code` / `totp_code` / `jwt`).
+- Контекст `user_id_var` и `role_var` уже реализован в `logging.py` и связывается в middleware
+  `_apps/api/src/p2p_api/main.py`.
+- `merchant_id_var` сохраняется исключительно для обратной совместимости с legacy-тестами и не
+  должен использоваться в новых сервисах.
+- `SENSITIVE_KEYS` санитизирует токены (`token`, `authorization`, `password`, `secret`,
+  `totp_secret`, `private_key`, реквизиты карт). При добавлении новых заголовков аутентификации или
+  секретных полей не забывай расширять набор ключей.
 
 ---
 
@@ -94,7 +94,5 @@
 uv run --no-sync --all-packages ruff check _packages/observability
 uv run --no-sync --all-packages ty check
 uv run --no-sync pytest _packages/observability
-
-# После изменений проверь интеграцию с _apps/api:
 uv run --no-sync --all-packages pytest
 ```

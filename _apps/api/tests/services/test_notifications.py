@@ -140,18 +140,16 @@ async def test_notify_traders_pool_and_status(mocker: MockerFixture) -> None:
     )
     settings = Settings()
 
-    # Broadcast to pool
     sent_count = await notify_online_traders_pool_order(
         async_session,
         settings=settings,
-        order=order,  # type: ignore[arg-type]
+        order=order,
     )
     assert sent_count == 1
     assert captured_chats == ["chat_1"]
 
-    # Status notification for assigned trader
     ok = await notify_trader_order_status(
-        async_session,  # type: ignore[arg-type]
+        async_session,
         settings=settings,
         trader_id=trader_online.id,
         order_id=order.id,
@@ -160,9 +158,8 @@ async def test_notify_traders_pool_and_status(mocker: MockerFixture) -> None:
     assert ok is True
     assert captured_chats[-1] == "chat_1"
 
-    # Status notification for trader without telegram
     ok_no_tg = await notify_trader_order_status(
-        async_session,  # type: ignore[arg-type]
+        async_session,
         settings=settings,
         trader_id=trader_no_tg.id,
         order_id=order.id,

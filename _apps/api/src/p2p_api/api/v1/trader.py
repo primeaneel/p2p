@@ -1,4 +1,4 @@
-"""Trader Workspace API v1 endpoints (shift, bank profiles, pool, QR fulfillment, withdrawals)."""
+"""Trader Workspace API v1 endpoints."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from p2p_domain.exceptions import InvalidPayloadError
 from p2p_api.api.deps import AuthTraderDep, DbSessionDep, RedisDep, SettingsDep
 from p2p_api.api.schemas import (
     DisputeMessageResponse,
+    OpenDisputeResponse,
     ReceiptSubmitResponse,
     SetupTotpResponse,
     TraderBankProfileRequest,
@@ -31,6 +32,11 @@ from p2p_api.api.v1._mappers import (
     to_dispute_message_response,
     to_trader_order_summary,
     to_withdrawal_response,
+)
+from p2p_api.services.cache import (
+    build_cache_key,
+    get_cached_json,
+    set_cached_json,
 )
 from p2p_api.services.finance_ops import (
     configure_whitelist_address,
@@ -53,6 +59,7 @@ from p2p_api.services.trader import (
     list_order_pool,
     list_trader_bank_accounts,
     list_trader_orders,
+    open_trader_dispute,
     set_trader_shift,
     update_trader_telegram,
     upsert_trader_bank_account,
@@ -196,20 +203,33 @@ async def save_trader_bank(
 
 
 @router.get("/orders/pool", response_model=list[TraderOrderSummaryResponse])
+@router.get("/orderbook", response_model=list[TraderOrderSummaryResponse])
 async def get_order_pool(
     trader: AuthTraderDep,
     session: DbSessionDep,
     settings: SettingsDep,
+    redis_client: RedisDep,
     min_amount_rub: Annotated[str | None, Query()] = None,
     max_amount_rub: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> list[TraderOrderSummaryResponse]:
-    """List open FCFS orders in the common pool matching trader and Starter filters."""
+    """List open FCFS orders in the common pool matching trader and Starter filters with brief caching."""
     try:
         parsed_min = Decimal(min_amount_rub) if min_amount_rub is not None else None
         parsed_max = Decimal(max_amount_rub) if max_amount_rub is not None else None
     except Exception as exc:
         raise InvalidPayloadError("Invalid RUB filter decimal format") from exc
+
+    cache_key = build_cache_key(
+        "order_pool",
+        str(trader.id),
+        str(parsed_min),
+        str(parsed_max),
+        str(limit),
+    )
+    cached = await get_cached_json(redis_client, cache_key)
+    if cached is not None:
+        return [TraderOrderSummaryResponse.model_validate(item) for item in cached]
 
     orders = await list_order_pool(
         session,
@@ -219,7 +239,14 @@ async def get_order_pool(
         max_amount_rub=parsed_max,
         limit=limit,
     )
-    return [to_trader_order_summary(o) for o in orders]
+    result = [to_trader_order_summary(o) for o in orders]
+    await set_cached_json(
+        redis_client,
+        cache_key,
+        [r.model_dump() for r in result],
+        ttl_seconds=3,
+    )
+    return result
 
 
 @router.get("/orders", response_model=list[TraderOrderSummaryResponse])
@@ -309,6 +336,10 @@ async def accept_pool_order(
     "/orders/{order_id}/awaiting-receipt",
     response_model=TraderOrderSummaryResponse,
 )
+@router.post(
+    "/orders/{order_id}/confirm-payment",
+    response_model=TraderOrderSummaryResponse,
+)
 async def confirm_i_paid(
     order_id: UUID,
     trader: AuthTraderDep,
@@ -332,6 +363,7 @@ async def upload_order_receipt(
     trader: AuthTraderDep,
     session: DbSessionDep,
     settings: SettingsDep,
+    redis_client: RedisDep,
     file: Annotated[UploadFile, File(...)],
 ) -> ReceiptSubmitResponse:
     """Upload PDF payment receipt for automatic verification and settlement."""
@@ -346,6 +378,7 @@ async def upload_order_receipt(
         trader_id=trader.id,
         pdf_bytes=pdf_bytes,
         mime_type=file.content_type or "application/octet-stream",
+        redis_client=redis_client,
     )
     await dispatch_order_status_webhook(session, settings=settings, order=order)
     return ReceiptSubmitResponse(
@@ -406,6 +439,42 @@ async def post_trader_dispute_message(
     return to_dispute_message_response(msg)
 
 
+@router.post(
+    "/orders/{order_id}/dispute",
+    response_model=OpenDisputeResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_trader_dispute(
+    order_id: UUID,
+    trader: AuthTraderDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+    reason: Annotated[str, Form(min_length=3, max_length=500)],
+    file: Annotated[UploadFile, File()],
+    comment: Annotated[str | None, Form()] = None,
+) -> OpenDisputeResponse:
+    """Appeal an expired order with PDF bank receipt proof ([MVP] §4.2, docs/API_CONTRACTS.md)."""
+    pdf_bytes = await file.read()
+    dispute, order, receipt_url = await open_trader_dispute(
+        session,
+        settings=settings,
+        trader_id=trader.id,
+        order_id=order_id,
+        reason=reason,
+        pdf_bytes=pdf_bytes,
+        mime_type=file.content_type or "application/pdf",
+        comment=comment,
+    )
+    return OpenDisputeResponse(
+        dispute_id=dispute.id,
+        order_id=order.id,
+        status=order.status,
+        reason=dispute.reason,
+        evidence_url=receipt_url,
+        created_at=dispute.created_at,
+    )
+
+
 @router.post("/security/2fa/setup", response_model=SetupTotpResponse)
 async def setup_trader_2fa(
     trader: AuthTraderDep,
@@ -451,6 +520,7 @@ async def create_trader_withdrawal(
     payload: WithdrawalCreateRequest,
     trader: AuthTraderDep,
     session: DbSessionDep,
+    redis_client: RedisDep,
     settings: SettingsDep,
 ) -> WithdrawalResponse:
     """Request a USDT withdrawal (enforces 50 USDT min, network fee, 2FA, whitelist, 24h cooldown)."""
@@ -462,6 +532,7 @@ async def create_trader_withdrawal(
         target_address=payload.target_address,
         amount_usdt=payload.amount_usdt,
         totp_code=payload.totp_code,
+        redis_client=redis_client,
     )
     return to_withdrawal_response(withdrawal)
 

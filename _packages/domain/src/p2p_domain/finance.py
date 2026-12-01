@@ -1,4 +1,4 @@
-"""Strict Decimal financial calculations and rounding rules (docs/DATA_MODEL.md)."""
+"""Strict Decimal financial calculations."""
 
 from __future__ import annotations
 

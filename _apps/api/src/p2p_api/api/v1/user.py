@@ -1,11 +1,11 @@
-"""User Orders and Quotes API v1 endpoints ([MVP] §3)."""
+"""User Orders and Quotes API v1 endpoints."""
 
 from __future__ import annotations
 
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Query, status
+from fastapi import APIRouter, Depends, Header, Query, status
 from p2p_domain.enums import OrderStatus
 from p2p_domain.exceptions import InvalidPayloadError
 from p2p_domain.qr import parse_and_validate_qr
@@ -24,7 +24,13 @@ from p2p_api.api.schemas import (
     UserOrderCancelResponse,
     UserOrderDetailResponse,
 )
+from p2p_api.core.rate_limit import check_order_create_rate_limit
 from p2p_api.db.models import Order
+from p2p_api.services.cache import (
+    build_cache_key,
+    get_cached_json,
+    set_cached_json,
+)
 from p2p_api.services.rate_provider import RateProvider
 from p2p_api.services.user_orders import (
     add_dispute_message,
@@ -84,18 +90,24 @@ async def parse_qr(
 
 
 @router.post("/estimate", response_model=EstimateOrderResponse)
+@router.post("/quote", response_model=EstimateOrderResponse)
 async def estimate_order(
     body: EstimateOrderRequest,
     redis_client: RedisDep,
     settings: SettingsDep,
     _user: AuthUserDep,
 ) -> EstimateOrderResponse:
-    """Calculate locked rate, order USDT, service fee, and total USDT required from user."""
+    """Calculate locked rate, order USDT, service fee, and total USDT required from user with short-lived caching."""
+    cache_key = build_cache_key("quote", f"{body.amount_rub:.2f}")
+    cached = await get_cached_json(redis_client, cache_key)
+    if cached is not None:
+        return EstimateOrderResponse.model_validate(cached)
+
     provider = RateProvider(settings, redis_client)
     rate, order_usdt, fee_usdt, total_usdt = await estimate_user_order(
         body.amount_rub, rate_provider=provider
     )
-    return EstimateOrderResponse(
+    response = EstimateOrderResponse(
         amount_rub=f"{body.amount_rub:.2f}",
         rate_locked=f"{rate:.6f}",
         order_usdt=f"{order_usdt:.6f}",
@@ -103,12 +115,26 @@ async def estimate_order(
         total_user_usdt=f"{total_usdt:.6f}",
         expires_in_seconds=900,
     )
+    await set_cached_json(
+        redis_client,
+        cache_key,
+        response.model_dump(),
+        ttl_seconds=settings.rate_cache_ttl_seconds,
+    )
+    return response
 
 
+@router.post(
+    "",
+    response_model=UserOrderDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(check_order_create_rate_limit)],
+)
 @router.post(
     "/create",
     response_model=UserOrderDetailResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(check_order_create_rate_limit)],
 )
 async def create_order_endpoint(
     body: CreateUserOrderRequest,
@@ -253,3 +279,35 @@ async def get_user_dispute_messages(
         )
         for m in messages
     ]
+
+
+orders_router = APIRouter(prefix="/v1/orders", tags=["user"])
+orders_router.add_api_route(
+    "/quote",
+    estimate_order,
+    methods=["POST"],
+    response_model=EstimateOrderResponse,
+    summary="Estimate quote for order without creating it",
+)
+orders_router.add_api_route(
+    "",
+    create_order_endpoint,
+    methods=["POST"],
+    response_model=UserOrderDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new user order",
+)
+orders_router.add_api_route(
+    "",
+    list_orders_endpoint,
+    methods=["GET"],
+    response_model=list[UserOrderDetailResponse],
+    summary="List authenticated user orders",
+)
+orders_router.add_api_route(
+    "/{order_id}/cancel",
+    cancel_order_endpoint,
+    methods=["POST"],
+    response_model=UserOrderCancelResponse,
+    summary="Cancel order before trader assigns",
+)

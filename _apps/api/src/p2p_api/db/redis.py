@@ -12,6 +12,7 @@ from redis.asyncio import Redis
 from p2p_api.core.config import get_settings
 
 MAINTENANCE_MODE_KEY = "system:maintenance_mode"
+CIRCUIT_BREAKER_KEY = "system:circuit_breaker:active"
 
 _RELEASE_LOCK_LUA = """
 if redis.call("get", KEYS[1]) == ARGV[1] then
@@ -33,6 +34,20 @@ async def is_maintenance_mode(redis_client: Redis) -> bool:
     """Check global maintenance mode flag (system:maintenance_mode == '1')."""
     value = await redis_client.get(MAINTENANCE_MODE_KEY)
     return value == "1"
+
+
+async def is_circuit_breaker_active(redis_client: Redis) -> bool:
+    """Check if financial circuit breaker is active (system:circuit_breaker:active == '1')."""
+    value = await redis_client.get(CIRCUIT_BREAKER_KEY)
+    return value == "1"
+
+
+async def set_circuit_breaker(redis_client: Redis, *, active: bool) -> None:
+    """Set or clear financial circuit breaker flag."""
+    if active:
+        await redis_client.set(CIRCUIT_BREAKER_KEY, "1")
+    else:
+        await redis_client.delete(CIRCUIT_BREAKER_KEY)
 
 
 @asynccontextmanager

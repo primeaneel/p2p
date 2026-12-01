@@ -2,7 +2,7 @@
 
 TEST ?=
 
-.PHONY: help install format lint typecheck test check clean openapi codegen
+.PHONY: help install format lint typecheck test check clean codegen
 
 help:
 	@echo "Available commands:"
@@ -31,8 +31,6 @@ typecheck:
 
 test:
 	uv run --all-packages pytest $(TEST)
-
-openapi: codegen
 
 codegen:
 	uv run --no-sync python -m p2p_api.codegen

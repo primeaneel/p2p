@@ -66,7 +66,18 @@ class AuthRegisterRequest(BaseModel):
 class AuthLoginRequest(BaseModel):
     init_data: str | None = None
     telegram_id: int | None = None
+    username: str | None = None
     password: str | None = None
+
+
+class TelegramOAuthRequest(BaseModel):
+    id: int
+    first_name: str | None = None
+    last_name: str | None = None
+    username: str | None = None
+    photo_url: str | None = None
+    auth_date: int
+    hash: str
 
 
 class Verify2FARequest(BaseModel):
@@ -605,3 +616,104 @@ class AdminTraderDetailResponse(BaseModel):
     insurance_usdt: str
     bank_account: TraderBankProfileResponse | None = None
     created_at: datetime
+
+
+class AdminSettingsUpdateRequest(BaseModel):
+    spread_platform: Decimal | None = Field(
+        default=None, ge=Decimal("0.000000"), le=Decimal("50.000000")
+    )
+    service_fee_rate: Decimal | None = Field(
+        default=None, ge=Decimal("0.000000"), le=Decimal("0.500000")
+    )
+    trader_reward_rate: Decimal | None = Field(
+        default=None, ge=Decimal("0.000000"), le=Decimal("0.500000")
+    )
+    min_order_rub: Decimal | None = Field(
+        default=None, ge=Decimal("10.00"), le=Decimal("1000000.00")
+    )
+    max_order_rub: Decimal | None = Field(
+        default=None, ge=Decimal("10.00"), le=Decimal("10000000.00")
+    )
+
+
+class AdminSettingsResponse(BaseModel):
+    spread_platform: str
+    service_fee_rate: str
+    trader_reward_rate: str
+    min_order_rub: str
+    max_order_rub: str
+    min_withdrawal_usdt: str
+    network_fee_usdt: str
+    trader_min_available_usdt: str
+    updated_at: datetime
+
+
+class TronEnergyStatusResponse(BaseModel):
+    hot_wallet_address: str | None
+    fee_station_enabled: bool
+    provider: str
+    energy_limit: int
+    energy_used: int
+    energy_available: int
+    bandwidth_limit: int
+    bandwidth_used: int
+    bandwidth_available: int
+    trx_balance: str
+    standard_transfer_energy_needed: int
+    new_account_transfer_energy_needed: int
+    savings_estimate_standard: dict[str, str]
+    savings_estimate_new_account: dict[str, str]
+
+
+class TronEnergyRentRequest(BaseModel):
+    recipient_address: str
+    energy_amount: int = Field(default=32000, ge=1000, le=1000000)
+    duration_hours: int = Field(default=1, ge=1, le=72)
+
+
+class TronEnergyRentResponse(BaseModel):
+    rental_id: str
+    provider: str
+    recipient_address: str
+    energy_amount: int
+    duration_hours: int
+    cost_trx: str
+    status: str
+    tx_hash: str | None = None
+
+
+class CryptoPayCreateInvoiceRequest(BaseModel):
+    amount_usdt: StrictDecimal = Field(gt=Decimal("0.000000"))
+    description: str | None = None
+
+
+class CryptoPayCreateInvoiceResponse(BaseModel):
+    invoice_id: int
+    pay_url: str
+    bot_invoice_url: str
+    amount_usdt: str
+    asset: str
+    status: str
+    created_at: datetime | None = None
+
+
+class CryptoPayPayoutRequest(BaseModel):
+    amount_usdt: StrictDecimal = Field(gt=Decimal("0.000000"))
+    telegram_id: int | None = None
+    totp_code: str | None = None
+
+
+class CryptoPayPayoutResponse(BaseModel):
+    transfer_id: int
+    user_id: int
+    amount_usdt: str
+    asset: str
+    status: str
+    completed_at: datetime | None = None
+
+
+class CryptoPayStatusResponse(BaseModel):
+    enabled: bool
+    bot_username: str
+    app_name: str
+    balances: list[dict[str, str]]

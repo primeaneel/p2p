@@ -1,4 +1,4 @@
-"""User Orders service: QR parsing, quote estimation, creation with hold, and disputes ([MVP] §3)."""
+"""User Orders service: QR parsing, quote estimation, creation with hold, and disputes."""
 
 from __future__ import annotations
 
@@ -40,12 +40,118 @@ from p2p_api.services.ledger import (
 from p2p_api.services.rate_provider import RateProvider
 from p2p_api.services.storage import S3ReceiptStorage
 
-DEFAULT_SERVICE_FEE_RATE = Decimal("0.015000")  # 1.5%
+DEFAULT_SERVICE_FEE_RATE = Decimal("0.015000")
 
 
 def compute_qr_hash(payload: str) -> str:
     """Return deterministic SHA-256 hex digest of a trimmed QR payload."""
     return hashlib.sha256(payload.strip().encode("utf-8")).hexdigest()
+
+
+async def assert_qr_hash_not_active(session: AsyncSession, qr_hash: str) -> None:
+    """Verify that the QR code payload is not currently present in an active order."""
+    active_statuses = (
+        OrderStatus.CREATED.value,
+        OrderStatus.PROCESSING.value,
+        OrderStatus.AWAITING_RECEIPT.value,
+        OrderStatus.ON_HOLD.value,
+    )
+    dup_stmt = select(Order).where(
+        Order.qr_hash == qr_hash,
+        Order.status.in_(active_statuses),
+    )
+    duplicate = (await session.execute(dup_stmt)).scalar_one_or_none()
+    if duplicate is not None:
+        raise QrDuplicateError("QR code is already active or in process")
+
+
+async def hold_user_order_escrow(
+    session: AsyncSession,
+    *,
+    user_id: UUID,
+    total_usdt: Decimal,
+    order_id: UUID,
+    idempotency_key: str,
+) -> None:
+    """Execute double-entry ledger lock transferring total USDT from user available to frozen account."""
+    user_avail = await get_or_create_account(
+        session,
+        account_type=AccountType.USER_AVAILABLE,
+        owner_type=OwnerType.USER,
+        owner_id=user_id,
+    )
+    if user_avail.balance_usdt < total_usdt:
+        raise InsufficientFundsError(
+            f"Insufficient available balance: {user_avail.balance_usdt:.6f} < required {total_usdt:.6f} USDT"
+        )
+
+    user_frozen = await get_or_create_account(
+        session,
+        account_type=AccountType.USER_FROZEN,
+        owner_type=OwnerType.USER,
+        owner_id=user_id,
+    )
+
+    lines = [
+        LedgerLine(
+            account_id=user_avail.id,
+            direction=LedgerDirection.DEBIT,
+            amount_usdt=total_usdt,
+        ),
+        LedgerLine(
+            account_id=user_frozen.id,
+            direction=LedgerDirection.CREDIT,
+            amount_usdt=total_usdt,
+        ),
+    ]
+    await post_transaction(
+        session,
+        lines=lines,
+        reference_type=LedgerReferenceType.ORDER,
+        reference_id=order_id,
+        idempotency_key=f"user_escrow:{idempotency_key}",
+    )
+
+
+async def unfreeze_user_order_escrow(
+    session: AsyncSession,
+    *,
+    user_id: UUID,
+    total_held: Decimal,
+    order_id: UUID,
+) -> None:
+    """Release frozen user funds back to available balance upon order cancellation."""
+    user_avail = await get_or_create_account(
+        session,
+        account_type=AccountType.USER_AVAILABLE,
+        owner_type=OwnerType.USER,
+        owner_id=user_id,
+    )
+    user_frozen = await get_or_create_account(
+        session,
+        account_type=AccountType.USER_FROZEN,
+        owner_type=OwnerType.USER,
+        owner_id=user_id,
+    )
+    lines = [
+        LedgerLine(
+            account_id=user_frozen.id,
+            direction=LedgerDirection.DEBIT,
+            amount_usdt=total_held,
+        ),
+        LedgerLine(
+            account_id=user_avail.id,
+            direction=LedgerDirection.CREDIT,
+            amount_usdt=total_held,
+        ),
+    ]
+    await post_transaction(
+        session,
+        lines=lines,
+        reference_type=LedgerReferenceType.ORDER,
+        reference_id=order_id,
+        idempotency_key=f"order_cancel_refund:{order_id}",
+    )
 
 
 async def estimate_user_order(
@@ -95,68 +201,22 @@ async def create_user_order(
     clean_payload = parsed.normalized_payload
     qr_hash = parsed.qr_hash
 
-    # 1. Check QR duplication across active orders
-    active_statuses = (
-        OrderStatus.CREATED.value,
-        OrderStatus.PROCESSING.value,
-        OrderStatus.AWAITING_RECEIPT.value,
-        OrderStatus.ON_HOLD.value,
-    )
-    dup_stmt = select(Order).where(
-        Order.qr_hash == qr_hash,
-        Order.status.in_(active_statuses),
-    )
-    duplicate = (await session.execute(dup_stmt)).scalar_one_or_none()
-    if duplicate is not None:
-        raise QrDuplicateError("QR code is already active or in process")
+    await assert_qr_hash_not_active(session, qr_hash)
 
-    # 2. Financial calculation
     rate, order_usdt, fee_usdt, total_usdt = await estimate_user_order(
         amount_rub, rate_provider=rate_provider
-    )
-
-    # 3. Check and hold user available balance
-    user_avail = await get_or_create_account(
-        session,
-        account_type=AccountType.USER_AVAILABLE,
-        owner_type=OwnerType.USER,
-        owner_id=user.id,
-    )
-    if user_avail.balance_usdt < total_usdt:
-        raise InsufficientFundsError(
-            f"Insufficient available balance: {user_avail.balance_usdt:.6f} < required {total_usdt:.6f} USDT"
-        )
-
-    user_frozen = await get_or_create_account(
-        session,
-        account_type=AccountType.USER_FROZEN,
-        owner_type=OwnerType.USER,
-        owner_id=user.id,
     )
 
     now = datetime.now(UTC)
     expires_at = now + timedelta(minutes=ttl_minutes)
     order_id = uuid4()
 
-    # Double-entry ledger hold: DEBIT user_available, CREDIT user_frozen
-    lines = [
-        LedgerLine(
-            account_id=user_avail.id,
-            direction=LedgerDirection.DEBIT,
-            amount_usdt=total_usdt,
-        ),
-        LedgerLine(
-            account_id=user_frozen.id,
-            direction=LedgerDirection.CREDIT,
-            amount_usdt=total_usdt,
-        ),
-    ]
-    await post_transaction(
+    await hold_user_order_escrow(
         session,
-        lines=lines,
-        reference_type=LedgerReferenceType.ORDER,
-        reference_id=order_id,
-        idempotency_key=f"order:hold:{idempotency_key}",
+        user_id=user.id,
+        total_usdt=total_usdt,
+        order_id=order_id,
+        idempotency_key=idempotency_key,
     )
 
     order = Order(
@@ -230,38 +290,12 @@ async def cancel_user_order(
 
     order.status = OrderStatus.CANCELED.value
 
-    # Double-entry ledger unfreeze: DEBIT user_frozen, CREDIT user_available
     total_held = order.amount_usdt + order.platform_fee_usdt
-    user_avail = await get_or_create_account(
+    await unfreeze_user_order_escrow(
         session,
-        account_type=AccountType.USER_AVAILABLE,
-        owner_type=OwnerType.USER,
-        owner_id=user_id,
-    )
-    user_frozen = await get_or_create_account(
-        session,
-        account_type=AccountType.USER_FROZEN,
-        owner_type=OwnerType.USER,
-        owner_id=user_id,
-    )
-    lines = [
-        LedgerLine(
-            account_id=user_frozen.id,
-            direction=LedgerDirection.DEBIT,
-            amount_usdt=total_held,
-        ),
-        LedgerLine(
-            account_id=user_avail.id,
-            direction=LedgerDirection.CREDIT,
-            amount_usdt=total_held,
-        ),
-    ]
-    await post_transaction(
-        session,
-        lines=lines,
-        reference_type=LedgerReferenceType.ORDER,
-        reference_id=order.id,
-        idempotency_key=f"order:unfreeze:{order.id}",
+        user_id=user_id,
+        total_held=total_held,
+        order_id=order.id,
     )
 
     await session.commit()

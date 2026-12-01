@@ -28,7 +28,7 @@ def test_get_openapi_spec_structure() -> None:
     assert "MerchantApiKey" in security_schemes
     assert "MerchantHmacSignature" in security_schemes
     assert "TraderKey" in security_schemes
-    assert "AdminKey" in security_schemes
+    assert "AdminAuth" in security_schemes
 
     tags = {t["name"] for t in spec.get("tags", [])}
     assert {"auth", "user", "orders", "trader", "admin", "health"}.issubset(tags)

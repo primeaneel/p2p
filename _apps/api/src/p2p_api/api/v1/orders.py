@@ -1,10 +1,10 @@
-"""Merchant Gateway API v1 endpoints (docs/API_CONTRACTS.md)."""
+"""Merchant Gateway API v1 endpoints."""
 
 from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from p2p_domain.exceptions import InvalidPayloadError
 from pydantic import ValidationError
 
@@ -18,6 +18,7 @@ from p2p_api.api.schemas import (
     OpenDisputeResponse,
     OrderStatusResponse,
 )
+from p2p_api.core.rate_limit import check_order_create_rate_limit
 from p2p_api.db.models import OwnerType
 from p2p_api.services.orders import (
     add_dispute_message,
@@ -35,6 +36,7 @@ router = APIRouter(prefix="/v1/orders", tags=["merchant-orders"])
     "/create",
     response_model=CreateOrderResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(check_order_create_rate_limit)],
 )
 async def create_merchant_order(
     response: Response,

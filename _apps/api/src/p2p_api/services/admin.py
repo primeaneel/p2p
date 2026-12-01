@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
+import logging
+import secrets
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
+from p2p_domain.enums import UserRole
 from p2p_domain.exceptions import InvalidPayloadError, ResourceNotFoundError
 from p2p_domain.finance import ZERO_USDT, quantize_rub, quantize_usdt
-from p2p_domain.security import generate_api_key, generate_api_secret
+from p2p_domain.security import (
+    create_jwt_token,
+    generate_api_key,
+    generate_api_secret,
+    hash_password,
+)
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +38,7 @@ from p2p_api.db.models import (
     ReceiptVerificationStatus,
     Trader,
     TraderBankAccount,
+    User,
     WebhookDelivery,
     Withdrawal,
     WithdrawalStatus,
@@ -37,6 +48,73 @@ from p2p_api.services.audit import record_audit_log
 from p2p_api.services.ledger import get_or_create_account
 from p2p_api.services.storage import S3ReceiptStorage
 from p2p_api.services.trader import get_trader_balances
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class AdminStartupCredentials:
+    username: str
+    password: str
+    token: str
+    user_id: UUID
+
+
+async def generate_startup_admin_credentials(
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    admin_username: str = "admin",
+) -> AdminStartupCredentials:
+    """Ensure an admin user exists on startup and generate high-entropy credentials."""
+    stmt = (
+        select(User)
+        .where(
+            (User.telegram_username == admin_username)
+            | (User.role == UserRole.ADMIN.value)
+        )
+        .limit(1)
+    )
+    admin_user = (await session.execute(stmt)).scalar_one_or_none()
+
+    raw_password = secrets.token_urlsafe(16)
+    hashed_pwd = hash_password(raw_password)
+
+    if admin_user is None:
+        admin_user = User(
+            telegram_username=admin_username,
+            role=UserRole.ADMIN.value,
+            password_hash=hashed_pwd,
+            is_banned=False,
+        )
+        session.add(admin_user)
+    else:
+        admin_user.telegram_username = admin_username
+        admin_user.role = UserRole.ADMIN.value
+        admin_user.password_hash = hashed_pwd
+        admin_user.is_banned = False
+
+    await session.commit()
+    await session.refresh(admin_user)
+
+    admin_token = create_jwt_token(
+        {"sub": str(admin_user.id), "role": UserRole.ADMIN.value, "type": "access"},
+        settings.jwt_secret_key,
+        expires_in_seconds=settings.jwt_access_token_expires_seconds,
+    )
+
+    logger.info(
+        "Admin credentials generated on application startup: username=%s password=%s",
+        admin_username,
+        raw_password,
+    )
+
+    return AdminStartupCredentials(
+        username=admin_username,
+        password=raw_password,
+        token=admin_token,
+        user_id=admin_user.id,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,13 +216,21 @@ async def get_dispute_details(
     order = (
         await session.execute(select(Order).where(Order.id == order_id))
     ).scalar_one_or_none()
+    dispute = None
     if order is None:
-        raise ResourceNotFoundError("Order not found")
+        dispute = (
+            await session.execute(select(Dispute).where(Dispute.id == order_id))
+        ).scalar_one_or_none()
+        if dispute is not None:
+            order = (
+                await session.execute(select(Order).where(Order.id == dispute.order_id))
+            ).scalar_one_or_none()
+    else:
+        dispute = (
+            await session.execute(select(Dispute).where(Dispute.order_id == order.id))
+        ).scalar_one_or_none()
 
-    dispute = (
-        await session.execute(select(Dispute).where(Dispute.order_id == order.id))
-    ).scalar_one_or_none()
-    if dispute is None:
+    if order is None or dispute is None:
         raise ResourceNotFoundError("Dispute not found")
 
     receipts = list(
@@ -571,3 +657,149 @@ async def update_trader_ban_status(
     await session.commit()
     await session.refresh(trader)
     return trader
+
+
+SYSTEM_SETTINGS_KEY = "system:platform_settings"
+
+
+async def get_platform_settings(
+    settings: Settings,
+    redis_client: Redis | None = None,
+) -> dict[str, Any]:
+    """Retrieve current platform settings from Redis cache or config defaults."""
+    cached: dict[str, Any] = {}
+    if redis_client is not None:
+        try:
+            raw = await redis_client.get(SYSTEM_SETTINGS_KEY)
+            if raw:
+                import json
+
+                cached = json.loads(raw)
+        except Exception:
+            pass
+
+    spread_platform = Decimal(
+        str(cached.get("spread_platform", settings.default_platform_spread))
+    )
+    service_fee_rate = Decimal(str(cached.get("service_fee_rate", "0.015000")))
+    trader_reward_rate = Decimal(str(cached.get("trader_reward_rate", "0.010000")))
+    min_order_rub = Decimal(
+        str(cached.get("min_order_rub", settings.starter_min_order_rub))
+    )
+    max_order_rub = Decimal(
+        str(cached.get("max_order_rub", settings.starter_max_order_rub))
+    )
+    min_withdrawal_usdt = Decimal(
+        str(cached.get("min_withdrawal_usdt", settings.min_withdrawal_usdt))
+    )
+    network_fee_usdt = Decimal(
+        str(cached.get("network_fee_usdt", settings.default_network_fee_usdt))
+    )
+    trader_min_available_usdt = Decimal(
+        str(cached.get("trader_min_available_usdt", settings.trader_min_available_usdt))
+    )
+    updated_at_str = cached.get("updated_at")
+    updated_at = (
+        datetime.fromisoformat(updated_at_str) if updated_at_str else datetime.now(UTC)
+    )
+
+    return {
+        "spread_platform": f"{spread_platform:.6f}",
+        "service_fee_rate": f"{service_fee_rate:.6f}",
+        "trader_reward_rate": f"{trader_reward_rate:.6f}",
+        "min_order_rub": f"{min_order_rub:.2f}",
+        "max_order_rub": f"{max_order_rub:.2f}",
+        "min_withdrawal_usdt": f"{min_withdrawal_usdt:.6f}",
+        "network_fee_usdt": f"{network_fee_usdt:.6f}",
+        "trader_min_available_usdt": f"{trader_min_available_usdt:.6f}",
+        "updated_at": updated_at,
+    }
+
+
+async def update_platform_settings(
+    session: AsyncSession,
+    *,
+    settings: Settings,
+    redis_client: Redis,
+    payload: Any,
+    actor_id: str | None = None,
+    trace_id: str | None = None,
+) -> dict[str, Any]:
+    """Validate, cache, and audit update to global platform parameters."""
+    current = await get_platform_settings(settings, redis_client)
+
+    new_spread = (
+        payload.spread_platform
+        if payload.spread_platform is not None
+        else Decimal(current["spread_platform"])
+    )
+    new_fee_rate = (
+        payload.service_fee_rate
+        if payload.service_fee_rate is not None
+        else Decimal(current["service_fee_rate"])
+    )
+    new_reward_rate = (
+        payload.trader_reward_rate
+        if payload.trader_reward_rate is not None
+        else Decimal(current["trader_reward_rate"])
+    )
+    new_min_rub = (
+        payload.min_order_rub
+        if payload.min_order_rub is not None
+        else Decimal(current["min_order_rub"])
+    )
+    new_max_rub = (
+        payload.max_order_rub
+        if payload.max_order_rub is not None
+        else Decimal(current["max_order_rub"])
+    )
+
+    if new_reward_rate > new_fee_rate:
+        raise InvalidPayloadError("trader_reward_rate cannot exceed service_fee_rate")
+    if new_min_rub > new_max_rub:
+        raise InvalidPayloadError("min_order_rub cannot exceed max_order_rub")
+
+    now = datetime.now(UTC)
+    saved_data = {
+        "spread_platform": str(new_spread),
+        "service_fee_rate": str(new_fee_rate),
+        "trader_reward_rate": str(new_reward_rate),
+        "min_order_rub": str(new_min_rub),
+        "max_order_rub": str(new_max_rub),
+        "min_withdrawal_usdt": current["min_withdrawal_usdt"],
+        "network_fee_usdt": current["network_fee_usdt"],
+        "trader_min_available_usdt": current["trader_min_available_usdt"],
+        "updated_at": now.isoformat(),
+    }
+    import json
+
+    await redis_client.set(SYSTEM_SETTINGS_KEY, json.dumps(saved_data))
+
+    audit_payload = {
+        "spread_platform": str(new_spread),
+        "service_fee_rate": str(new_fee_rate),
+        "trader_reward_rate": str(new_reward_rate),
+        "min_order_rub": str(new_min_rub),
+        "max_order_rub": str(new_max_rub),
+    }
+    await record_audit_log(
+        session,
+        actor_type=OwnerType.PLATFORM.value,
+        actor_id=actor_id,
+        action="admin.update_settings",
+        payload=audit_payload,
+        trace_id=trace_id,
+    )
+    await session.commit()
+
+    return {
+        "spread_platform": f"{new_spread:.6f}",
+        "service_fee_rate": f"{new_fee_rate:.6f}",
+        "trader_reward_rate": f"{new_reward_rate:.6f}",
+        "min_order_rub": f"{new_min_rub:.2f}",
+        "max_order_rub": f"{new_max_rub:.2f}",
+        "min_withdrawal_usdt": current["min_withdrawal_usdt"],
+        "network_fee_usdt": current["network_fee_usdt"],
+        "trader_min_available_usdt": current["trader_min_available_usdt"],
+        "updated_at": now,
+    }
