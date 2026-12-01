@@ -1,0 +1,39 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/[locale]/layout,_N_T_/[locale]/auth/layout,_N_T_/[locale]/auth/page,_N_T_/en/auth"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/$d$locale/auth/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 96,
+            "slots": {
+              "children": {
+                "hints": 160,
+                "slots": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/82d17d5132b6ad34d1eb77294b1b1a72cae964ea023167f705b3a7837e5fec64/$/en/auth",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/[locale]/auth/page"
+    },
+    "isFallback": false
+  }
+}

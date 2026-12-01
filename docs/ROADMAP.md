@@ -336,3 +336,57 @@
    пользователей на Hot Wallet платформы.
 3. **Шаг 3 (Tron Signer Service):** Модуль автоматизированного подписания выплат с Hot Wallet с
    проверкой лимитов и оптимизацией энергии.
+
+---
+
+## 10. Клиентское веб-приложение (`_apps/web` и `_packages/ui`)
+
+Дорожная карта развития frontend-части платформы (`Next.js 16`, `FSD`, `TanStack Query v5`, `Orval`,
+`i18next`, `@p2p/ui` Liquid Glass):
+
+### 10.1. Базовая архитектура и инфраструктура (Выполнено)
+
+- [x] **UI-Kit `@p2p/ui` (`_packages/ui`)**:
+  - Настроен пакет `@p2p/ui` на базе `shadcn/ui` + `Tailwind CSS v4` + `liquid-glass-react`;
+  - Реализованы Liquid Glass компоненты: `GlassPanel`, `Button`, `Card`, `Dialog`, `Tabs`, `Select`,
+    `Switch`, `Table`, `Input`, `Textarea`, `Label`, `Badge`, `Alert`, `Skeleton`, `Separator`,
+    `Tooltip`, `Avatar`.
+- [x] **OpenAPI Codegen (`Orval` + `TanStack Query v5`)**:
+  - Настроен `orval.config.ts` с генерацией хуков и моделей в `_apps/web/generated/` на основе
+    `_apps/api/src/p2p_api/api/openapi.py`;
+  - Реализован Axios-мутатор (`src/shared/api/mutator.ts`) с автоподстановкой `Authorization`,
+    `X-Trader-Key` и `Idempotency-Key`.
+- [x] **Архитектура FSD (`_apps/web/src`)**:
+  - Разделение на слои `app` -> `views` -> `widgets` -> `features` -> `entities` -> `shared`;
+  - Тонкие маршруты Next.js 16 App Router в `_apps/web/app/[locale]/`.
+- [x] **Локализация `i18next` через URL (`ru`, `en`)**:
+  - Настроен Next.js 16 `proxy.ts` для автоматического определения и редиректа `/ru/*` и `/en/*`;
+  - Реализован `LanguageSwitcher` с переключением языка в URL без потери текущего маршрута.
+- [x] **Базовые разделы клиента (`src/views/*`)**:
+  - Обзор и статус API (`/health/live`), Аутентификация (`/v1/auth/*` + `X-Trader-Key`), Заявки
+    пользователя (`/v1/user/orders/*`), Кошелёк TRC-20 (`/v1/wallet/*`), Рабочее место трейдера
+    (`/v1/trader/*`), Панель администратора (`/v1/admin/*`).
+
+### 10.2. Следующие этапы развития клиентской части
+
+- [ ] **Этап 1 — Аутентификация, 2FA и Refresh Token Flow**:
+  - Автоматическое обновление истёкшего `access_token` через `/v1/auth/refresh` в Axios interceptor;
+  - Полноценный экран настройки и подтверждения TOTP 2FA (`/v1/wallet/2fa/setup`,
+    `/v1/wallet/2fa/enable`, `/v1/auth/2fa/verify`) с QR-кодом;
+  - Поддержка входа через Telegram WebApp `initData` и Telegram OAuth.
+- [ ] **Этап 2 — Полноценный User Flow оплаты QR**:
+  - Сканирование QR-кода с камеры (WebRTC / `BarcodeDetector`) и загрузка изображения QR;
+  - Таймер обратного отсчёта TTL ордера (`expires_at`), прогресс статусов FSM (`created` ->
+    `processing` -> `awaiting_receipt` -> `paid`) и скачивание PDF-чека по presigned URL;
+  - Интерактивный чат спора (`/v1/user/orders/{order_id}/dispute/messages`) с вложениями.
+- [ ] **Этап 3 — Расширенное рабочее место трейдера и админ-арбитраж**:
+  - Загрузка банковского PDF-чека (`multipart/form-data` на `/v1/trader/orders/{order_id}/receipt`)
+    с предпросмотром;
+  - Управление банковскими профилями и суточными лимитами (`/v1/trader/banks`);
+  - Split-screen центр арбитража администратора (`/v1/admin/disputes/{order_id}`) с вынесением
+    вердикта, управлением белыми списками и мониторингом `audit_logs`.
+- [ ] **Этап 4 — Тестирование и UX-полировка**:
+  - E2E-тесты (`Playwright`) для критических пользовательских сценариев (`ru` / `en`, создание
+    ордера, смена трейдера);
+  - Адаптивная мобильная навигация (bottom glass bar) и уведомления в реальном времени (polling /
+    SSE).

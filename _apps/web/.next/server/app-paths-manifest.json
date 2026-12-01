@@ -1,0 +1,11 @@
+{
+  "/_not-found/page": "app/_not-found/page.js",
+  "/_global-error/page": "app/_global-error/page.js",
+  "/page": "app/page.js",
+  "/[locale]/admin/page": "app/[locale]/admin/page.js",
+  "/[locale]/auth/page": "app/[locale]/auth/page.js",
+  "/[locale]/page": "app/[locale]/page.js",
+  "/[locale]/trader/page": "app/[locale]/trader/page.js",
+  "/[locale]/user/page": "app/[locale]/user/page.js",
+  "/[locale]/wallet/page": "app/[locale]/wallet/page.js"
+}

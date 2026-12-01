@@ -1,0 +1,108 @@
+{
+  "brand": "P2P QR Pay",
+  "nav": {
+    "home": "Overview",
+    "user": "User",
+    "wallet": "Wallet",
+    "trader": "Trader",
+    "admin": "Admin",
+    "auth": "Sign In",
+    "logout": "Sign Out"
+  },
+  "common": {
+    "loading": "Loading...",
+    "error": "Error",
+    "success": "Success",
+    "refresh": "Refresh",
+    "submit": "Submit",
+    "cancel": "Cancel",
+    "status": "Status",
+    "amountRub": "Amount (RUB)",
+    "amountUsdt": "Amount (USDT)",
+    "rate": "Rate",
+    "orderId": "Order ID",
+    "createdAt": "Created",
+    "noData": "No data",
+    "authenticated": "Authenticated",
+    "guest": "Guest"
+  },
+  "home": {
+    "badge": "SBP / NSPK • Liquid Glass Client",
+    "title": "P2P QR Payment Platform",
+    "subtitle": "Unified client for users, traders, TRC-20 wallet, and arbitration center powered by p2p_api.",
+    "apiStatus": "API Health",
+    "live": "Online",
+    "offline": "Offline",
+    "cards": {
+      "userTitle": "QR Payments (User)",
+      "userDesc": "Parse SBP QR codes, lock USDT/RUB quote, create and track payment orders.",
+      "walletTitle": "TRC-20 Wallet",
+      "walletDesc": "Available/frozen balances, deposit address generation, 2FA setup, and USDT withdrawals.",
+      "traderTitle": "Trader Workspace",
+      "traderDesc": "Shift toggle, FCFS order pool, accept orders, and confirm payment.",
+      "adminTitle": "Admin & Arbitration",
+      "adminDesc": "Maintenance mode, platform settings, dispute queue, and P&L report."
+    }
+  },
+  "auth": {
+    "title": "Authentication",
+    "subtitle": "JWT login and registration via /v1/auth, plus Trader key authentication.",
+    "loginTab": "Sign In (JWT)",
+    "registerTab": "Register",
+    "traderTab": "Trader Key",
+    "email": "Email",
+    "password": "Password",
+    "role": "Role (user / trader)",
+    "totpCode": "2FA Code (if enabled)",
+    "traderKey": "X-Trader-Key",
+    "loginBtn": "Sign In",
+    "registerBtn": "Register",
+    "saveTraderKey": "Save Trader Key",
+    "tokenSaved": "Access token saved in browser."
+  },
+  "user": {
+    "title": "User Orders",
+    "subtitle": "Estimate USDT/RUB rate and create an SBP QR payment order.",
+    "qrPayload": "QR Payload (https://qr.nspk.ru/...)",
+    "parseQr": "Parse QR",
+    "quoteBtn": "Get Quote",
+    "createBtn": "Create Order",
+    "ordersList": "My Orders",
+    "cancelOrder": "Cancel",
+    "disputeOrder": "Open Dispute"
+  },
+  "wallet": {
+    "title": "USDT Wallet (TRC-20)",
+    "subtitle": "View balances, generate deposit address, and submit withdrawals.",
+    "available": "Available (USDT)",
+    "frozen": "Frozen (USDT)",
+    "getAddress": "Get Deposit Address",
+    "depositAddress": "Deposit Address",
+    "withdrawTitle": "Withdraw USDT",
+    "toAddress": "Destination Address (TRC-20)",
+    "totp": "2FA Code",
+    "withdrawBtn": "Submit Withdrawal",
+    "withdrawals": "Withdrawal History"
+  },
+  "trader": {
+    "title": "Trader Workspace",
+    "subtitle": "Shift status, FCFS order pool, and active orders.",
+    "online": "Online",
+    "offline": "Offline",
+    "toggleShift": "Toggle Shift",
+    "poolTitle": "Order Pool (FCFS)",
+    "myOrdersTitle": "My Orders",
+    "accept": "Accept Order",
+    "confirmPaid": "I Paid (Awaiting Receipt)"
+  },
+  "admin": {
+    "title": "Admin Center",
+    "subtitle": "Manage maintenance mode, disputes, platform settings, and P&L.",
+    "maintenance": "Maintenance Mode",
+    "enableMaintenance": "Enable",
+    "disableMaintenance": "Disable",
+    "disputes": "Disputes Queue",
+    "pnl": "Platform P&L Report",
+    "settings": "Platform Settings"
+  }
+}

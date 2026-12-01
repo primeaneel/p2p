@@ -34,6 +34,7 @@ test:
 
 codegen:
 	uv run --no-sync python -m p2p_api.codegen
+	pnpm --filter web codegen
 
 clean:
 	rm -rf .pytest_cache .ruff_cache .ty_cache

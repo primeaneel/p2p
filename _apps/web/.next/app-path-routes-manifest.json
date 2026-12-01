@@ -1,0 +1,11 @@
+{
+  "/_not-found/page": "/_not-found",
+  "/_global-error/page": "/_global-error",
+  "/page": "/",
+  "/[locale]/admin/page": "/[locale]/admin",
+  "/[locale]/auth/page": "/[locale]/auth",
+  "/[locale]/page": "/[locale]",
+  "/[locale]/trader/page": "/[locale]/trader",
+  "/[locale]/user/page": "/[locale]/user",
+  "/[locale]/wallet/page": "/[locale]/wallet"
+}

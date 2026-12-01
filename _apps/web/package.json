@@ -1,0 +1,31 @@
+{
+  "name": "web",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build --webpack",
+    "start": "next start",
+    "codegen": "orval --config ./orval.config.ts"
+  },
+  "dependencies": {
+    "@p2p/ui": "workspace:*",
+    "@tanstack/react-query": "^5",
+    "axios": "^1.9.0",
+    "i18next": "^27",
+    "lucide-react": "^0.511.0",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-i18next": "^18"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "orval": "^8",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  }
+}

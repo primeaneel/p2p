@@ -1,0 +1,108 @@
+{
+  "brand": "P2P QR Pay",
+  "nav": {
+    "home": "Обзор",
+    "user": "Пользователь",
+    "wallet": "Кошелёк",
+    "trader": "Трейдер",
+    "admin": "Админ",
+    "auth": "Вход",
+    "logout": "Выйти"
+  },
+  "common": {
+    "loading": "Загрузка...",
+    "error": "Ошибка",
+    "success": "Успешно",
+    "refresh": "Обновить",
+    "submit": "Отправить",
+    "cancel": "Отменить",
+    "status": "Статус",
+    "amountRub": "Сумма (RUB)",
+    "amountUsdt": "Сумма (USDT)",
+    "rate": "Курс",
+    "orderId": "ID ордера",
+    "createdAt": "Создан",
+    "noData": "Нет данных",
+    "authenticated": "Авторизован",
+    "guest": "Гость"
+  },
+  "home": {
+    "badge": "СБП / НСПК • Liquid Glass Клиент",
+    "title": "P2P платформа оплаты QR-кодов",
+    "subtitle": "Единый клиент для пользователей, трейдеров, кошелька TRC-20 и центра арбитража на базе p2p_api.",
+    "apiStatus": "Состояние API",
+    "live": "В сети",
+    "offline": "Недоступен",
+    "cards": {
+      "userTitle": "Оплата по QR (User)",
+      "userDesc": "Парсинг СБП QR, расчёт курса USDT/RUB, создание и отслеживание ордеров.",
+      "walletTitle": "Кошелёк TRC-20",
+      "walletDesc": "Балансы available/frozen, адрес пополнения, настройка 2FA и вывод USDT.",
+      "traderTitle": "Рабочее место трейдера",
+      "traderDesc": "Управление сменой, стакан ордеров FCFS, приём заявок и подтверждение оплаты.",
+      "adminTitle": "Центр администрирования",
+      "adminDesc": "Режим обслуживания, настройки платформы, очередь споров и отчёт P&L."
+    }
+  },
+  "auth": {
+    "title": "Аутентификация",
+    "subtitle": "Вход и регистрация через /v1/auth, а также вход трейдера по ключу.",
+    "loginTab": "Вход (JWT)",
+    "registerTab": "Регистрация",
+    "traderTab": "Ключ трейдера",
+    "email": "Email",
+    "password": "Пароль",
+    "role": "Роль (user / trader)",
+    "totpCode": "Код 2FA (если включён)",
+    "traderKey": "X-Trader-Key",
+    "loginBtn": "Войти",
+    "registerBtn": "Зарегистрироваться",
+    "saveTraderKey": "Сохранить ключ трейдера",
+    "tokenSaved": "Токен доступа сохранён в браузере."
+  },
+  "user": {
+    "title": "Заявки пользователя",
+    "subtitle": "Расчёт курса и создание заявки на оплату СБП QR-кода.",
+    "qrPayload": "QR-код (https://qr.nspk.ru/...)",
+    "parseQr": "Распознать QR",
+    "quoteBtn": "Рассчитать курс",
+    "createBtn": "Создать заявку",
+    "ordersList": "Мои заявки",
+    "cancelOrder": "Отменить",
+    "disputeOrder": "Открыть спор"
+  },
+  "wallet": {
+    "title": "Кошелёк USDT (TRC-20)",
+    "subtitle": "Просмотр балансов, генерация адреса пополнения и заявки на вывод.",
+    "available": "Доступно (USDT)",
+    "frozen": "Заморожено (USDT)",
+    "getAddress": "Получить адрес пополнения",
+    "depositAddress": "Адрес пополнения",
+    "withdrawTitle": "Вывод USDT",
+    "toAddress": "Адрес получателя (TRC-20)",
+    "totp": "Код 2FA",
+    "withdrawBtn": "Создать вывод",
+    "withdrawals": "История выводов"
+  },
+  "trader": {
+    "title": "Кабинет трейдера",
+    "subtitle": "Статус смены, стакан ордеров и активные заявки.",
+    "online": "На линии",
+    "offline": "Не на смене",
+    "toggleShift": "Переключить смену",
+    "poolTitle": "Стакан заявок (FCFS)",
+    "myOrdersTitle": "Мои заявки",
+    "accept": "Взять в работу",
+    "confirmPaid": "Я оплатил (Ожидаю чек)"
+  },
+  "admin": {
+    "title": "Панель администратора",
+    "subtitle": "Управление режимом обслуживания, спорами, настройками и P&L.",
+    "maintenance": "Режим обслуживания",
+    "enableMaintenance": "Включить",
+    "disableMaintenance": "Выключить",
+    "disputes": "Очередь споров",
+    "pnl": "Отчёт P&L платформы",
+    "settings": "Настройки платформы"
+  }
+}
