@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/app/providers";
 import { LanguageSwitcher } from "@/features/language-switcher";
+import { LiveNotificationsBar } from "@/features/live-notifications";
 import type { Locale } from "@/shared/config/i18n/settings";
 
 export function AppShell({ locale, children }: { locale: Locale; children: React.ReactNode }) {
@@ -81,7 +82,34 @@ export function AppShell({ locale, children }: { locale: Locale; children: React
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">{children}</main>
+      <LiveNotificationsBar />
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 pb-24 md:pb-8">{children}</main>
+
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 gap-1 rounded-2xl border border-white/15 bg-black/60 p-1.5 backdrop-blur-xl shadow-lg md:hidden"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive =
+            item.href === `/${locale}` ? pathname === `/${locale}` : pathname.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] transition-colors ${
+                isActive
+                  ? "bg-white/15 font-medium text-white"
+                  : "text-slate-300 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              <Icon className="size-4" />
+              <span className="truncate max-w-full px-1">{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

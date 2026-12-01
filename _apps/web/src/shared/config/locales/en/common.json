@@ -173,5 +173,8 @@
     "auditActor": "Actor",
     "pnl": "Platform P&L Report",
     "settings": "Platform Settings"
+  },
+  "notifications": {
+    "orderUpdated": "Order status updated"
   }
 }

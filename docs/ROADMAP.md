@@ -392,8 +392,10 @@
     TRC-20 (`TraderBanksCard`);
   - Split-screen центр арбитража администратора (`/v1/admin/disputes/{order_id}`,
     `AdminDisputeSplitScreen`) с вынесением вердикта и мониторингом `audit_logs`.
-- [ ] **Этап 4 — Тестирование и UX-полировка**:
-  - E2E-тесты (`Playwright`) для критических пользовательских сценариев (`ru` / `en`, создание
-    ордера, смена трейдера);
-  - Адаптивная мобильная навигация (bottom glass bar) и уведомления в реальном времени (polling /
-    SSE).
+- [x] **Этап 4 — Тестирование и UX-полировка (Выполнено)**:
+  - Unit и RTL-тесты критической клиентской логики (`Vitest` + `@testing-library/react`:
+    refresh-interceptor, `OrderTtlTimer`, `TotpSetupCard`, `OrderDisputeDialog`);
+  - E2E-тесты (`Playwright` в `e2e/critical-flows.spec.ts`) для критических пользовательских
+    сценариев (`ru` / `en`, создание ордера, смена трейдера);
+  - Адаптивная мобильная навигация (`AppShell` bottom glass bar) и уведомления в реальном времени
+    (`LiveNotificationsBar`).
