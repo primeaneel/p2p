@@ -37,6 +37,7 @@ from p2p_api.api.schemas import (
     WalletWithdrawResponse,
     WithdrawalResponse,
 )
+from p2p_api.api.v1._mappers import to_withdrawal_response
 from p2p_api.db.models import AccountType, OwnerType, Withdrawal, WithdrawalStatus
 from p2p_api.db.redis import is_circuit_breaker_active
 from p2p_api.services.crypto_pay import CryptoPayClient
@@ -55,22 +56,6 @@ from p2p_api.services.ledger import (
 )
 
 router = APIRouter(prefix="/v1/wallet", tags=["wallet"])
-
-
-def _to_withdrawal_response(w) -> WithdrawalResponse:
-    return WithdrawalResponse(
-        withdrawal_id=w.id,
-        owner_type=w.owner_type,
-        owner_id=w.owner_id,
-        target_address=w.target_address,
-        amount_usdt=f"{w.amount_usdt:.6f}",
-        network_fee_usdt=f"{w.network_fee_usdt:.6f}",
-        status=w.status,
-        tx_hash=w.tx_hash,
-        failure_reason=w.failure_reason,
-        created_at=w.created_at,
-        completed_at=w.completed_at,
-    )
 
 
 @router.get("/balance", response_model=WalletBalanceResponse)
@@ -276,7 +261,7 @@ async def get_wallet_withdrawals(
         owner_id=user.id,
         limit=limit,
     )
-    return [_to_withdrawal_response(w) for w in withdrawals]
+    return [to_withdrawal_response(w) for w in withdrawals]
 
 
 @router.post(
@@ -331,7 +316,6 @@ async def create_crypto_pay_payout(
             "Platform withdrawals temporarily paused by financial circuit breaker"
         )
 
-    # 2FA check if enabled on user profile
     if user.is_2fa_enabled:
         totp = (x_2fa_code or body.totp_code or "").strip()
         if not totp or not verify_totp(user.totp_secret, totp):
@@ -343,7 +327,6 @@ async def create_crypto_pay_payout(
             "Target telegram_id is required either in request body or linked to user profile"
         )
 
-    # Check available balance
     user_avail = await get_or_create_account(
         session,
         account_type=AccountType.USER_AVAILABLE,
@@ -368,7 +351,6 @@ async def create_crypto_pay_payout(
     session.add(withdrawal)
     await session.flush()
 
-    # Reserve funds in escrow
     await reserve_withdrawal_escrow(
         session,
         owner_type=OwnerType.USER,
@@ -379,7 +361,6 @@ async def create_crypto_pay_payout(
     )
     await session.commit()
 
-    # Execute transfer via CryptoPayClient
     client = CryptoPayClient(settings)
     try:
         transfer = await client.transfer(
@@ -390,7 +371,6 @@ async def create_crypto_pay_payout(
             comment=f"Payout withdrawal {withdrawal_id}",
         )
     except Exception as exc:
-        # Release escrow back to user on failure
         await release_withdrawal_escrow(
             session,
             owner_type=OwnerType.USER,
@@ -405,7 +385,6 @@ async def create_crypto_pay_payout(
         await session.commit()
         raise
 
-    # Complete escrow on success
     await complete_withdrawal_escrow(
         session,
         owner_type=OwnerType.USER,

@@ -1730,6 +1730,7 @@ dependencies = [
     { name = "p2p-domain" },
     { name = "redis" },
     { name = "tenacity" },
+    { name = "websockets" },
 ]
 
 [package.metadata]
@@ -1738,6 +1739,7 @@ requires-dist = [
     { name = "p2p-domain", editable = "_packages/domain" },
     { name = "redis", specifier = ">=5.2.0" },
     { name = "tenacity", specifier = ">=9.0.0" },
+    { name = "websockets", specifier = ">=13.0.0" },
 ]
 
 [[package]]

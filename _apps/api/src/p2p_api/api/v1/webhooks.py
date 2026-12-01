@@ -34,7 +34,6 @@ async def handle_crypto_pay_webhook(
     raw_body = await request.body()
     token = settings.crypto_pay_api_token or ""
 
-    # Signature verification
     if (
         not settings.crypto_pay_mock
         and token
@@ -70,7 +69,6 @@ async def handle_crypto_pay_webhook(
             detail="Missing invoice_id in payload",
         )
 
-    # Resolve user
     user_id_str = invoice_data.get("payload")
     target_user: User | None = None
     if user_id_str:
@@ -97,7 +95,6 @@ async def handle_crypto_pay_webhook(
     idempotency_key = f"crypto_pay:invoice:{invoice_id}"
     first_key = f"{idempotency_key}:0"
 
-    # Idempotency check before posting
     existing_tx = (
         await session.execute(
             select(LedgerEntry.transaction_id).where(
@@ -119,7 +116,6 @@ async def handle_crypto_pay_webhook(
             "processed": False,
         }
 
-    # Double-entry ledger deposit
     tx_id = await deposit_to_account(
         session,
         owner_type=OwnerType.USER,

@@ -25,6 +25,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from p2p_api.api.health import router as health_router
 from p2p_api.api.metrics import router as metrics_router
+from p2p_api.api.openapi import custom_openapi
 from p2p_api.api.schemas import ErrorDetail, ErrorEnvelope
 from p2p_api.api.v1.admin import router as admin_router
 from p2p_api.api.v1.auth import router as auth_router
@@ -339,8 +340,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(trader_router)
     app.include_router(admin_router)
     app.include_router(webhooks_router)
-
-    from p2p_api.codegen import custom_openapi
 
     app.openapi = lambda: custom_openapi(app)
 

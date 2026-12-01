@@ -24,7 +24,7 @@ async def test_get_account_resources_success() -> None:
         json={
             "data": [
                 {
-                    "balance": 50_000_000,  # 50 TRX
+                    "balance": 50_000_000,
                     "energy_limit": 64_000,
                     "energy_used": 14_000,
                     "free_net_limit": 600,
@@ -70,7 +70,7 @@ async def test_estimate_transfer_energy_recipient_with_usdt() -> None:
             "data": [
                 {
                     "trc20": [
-                        {"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t": "100000000"}  # 100 USDT
+                        {"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t": "100000000"}
                     ]
                 }
             ]
@@ -118,7 +118,7 @@ async def test_rent_energy_mock_provider() -> None:
     assert order.provider == "mock"
     assert order.recipient_address == TEST_HOT_WALLET
     assert order.energy_amount == 32_000
-    assert order.cost_trx == Decimal("2.56")  # 32000 * 80 / 10^6
+    assert order.cost_trx == Decimal("2.56")
     assert order.status == "delegated"
 
 
@@ -196,7 +196,7 @@ async def test_ensure_energy_for_payout_with_sufficient_energy() -> None:
             address=TEST_HOT_WALLET,
             energy_limit=100_000,
             energy_used=20_000,
-            energy_available=80_000,  # 80k > 32k
+            energy_available=80_000,
             bandwidth_limit=1000,
             bandwidth_used=0,
             bandwidth_available=1000,
@@ -232,7 +232,7 @@ async def test_ensure_energy_for_payout_with_energy_deficit_triggers_rental() ->
             address=TEST_HOT_WALLET,
             energy_limit=10_000,
             energy_used=10_000,
-            energy_available=0,  # 0 < 32k
+            energy_available=0,
             bandwidth_limit=1000,
             bandwidth_used=0,
             bandwidth_available=1000,
@@ -248,10 +248,9 @@ async def test_ensure_energy_for_payout_with_energy_deficit_triggers_rental() ->
     assert order is not None
     assert order.energy_amount == 32_000
 
-    # Redis debouncing prevents duplicate burst rental
     ok2, order2 = await service.ensure_energy_for_payout(
         hot_wallet_address=TEST_HOT_WALLET,
         recipient_address=TEST_RECIPIENT,
     )
     assert ok2 is True
-    assert order2 is None  # Skipped due to recent active rental
+    assert order2 is None

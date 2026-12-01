@@ -30,8 +30,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from p2p_api.core.config import Settings
-from p2p_api.db.models import Dispute, DisputeMessage, Order, Receipt, User
+from p2p_api.db.models import Order, Receipt, User
 from p2p_api.db.redis import is_maintenance_mode
+from p2p_api.services.disputes import (
+    add_dispute_message,
+    get_order_dispute,
+    list_dispute_messages,
+    open_user_dispute,
+)
 from p2p_api.services.ledger import (
     LedgerLine,
     get_or_create_account,
@@ -303,46 +309,6 @@ async def cancel_user_order(
     return order
 
 
-async def open_user_dispute(
-    session: AsyncSession,
-    *,
-    user_id: UUID,
-    order_id: UUID,
-    reason: str,
-) -> tuple[Dispute, Order]:
-    """Open dispute by user on an order in progress or paid."""
-    stmt = (
-        select(Order)
-        .where(Order.id == order_id, Order.user_id == user_id)
-        .with_for_update()
-    )
-    order = (await session.execute(stmt)).scalar_one_or_none()
-    if order is None:
-        raise NotFoundError(f"Order {order_id} not found")
-
-    allowed_dispute_statuses = (
-        OrderStatus.PROCESSING.value,
-        OrderStatus.AWAITING_RECEIPT.value,
-        OrderStatus.PAID.value,
-    )
-    if order.status not in allowed_dispute_statuses:
-        raise InvalidStateTransitionError(
-            f"Cannot open dispute on order in status '{order.status}'"
-        )
-
-    order.status = OrderStatus.DISPUTE.value
-    dispute = Dispute(
-        order_id=order.id,
-        opened_by="user",
-        reason=reason.strip(),
-        verdict=None,
-    )
-    session.add(dispute)
-    await session.commit()
-    await session.refresh(dispute)
-    return dispute, order
-
-
 async def list_user_orders(
     session: AsyncSession,
     *,
@@ -358,56 +324,15 @@ async def list_user_orders(
     return list((await session.execute(stmt)).scalars().all())
 
 
-async def get_order_dispute(
-    session: AsyncSession,
-    *,
-    order_id: UUID,
-) -> Dispute:
-    """Get active dispute for an order."""
-    stmt = select(Dispute).where(Dispute.order_id == order_id)
-    dispute = (await session.execute(stmt)).scalar_one_or_none()
-    if dispute is None:
-        raise NotFoundError(f"Dispute for order {order_id} not found")
-    return dispute
-
-
-async def add_dispute_message(
-    session: AsyncSession,
-    *,
-    dispute_id: UUID,
-    sender_type: str,
-    sender_id: str | None,
-    message: str,
-    attachment_storage_key: str | None = None,
-) -> DisputeMessage:
-    """Append a message to an active dispute thread."""
-    stmt = select(Dispute).where(Dispute.id == dispute_id)
-    dispute = (await session.execute(stmt)).scalar_one_or_none()
-    if dispute is None:
-        raise NotFoundError(f"Dispute {dispute_id} not found")
-
-    msg = DisputeMessage(
-        dispute_id=dispute.id,
-        sender_type=sender_type,
-        sender_id=sender_id,
-        message=message.strip(),
-        attachment_storage_key=attachment_storage_key,
-    )
-    session.add(msg)
-    await session.commit()
-    await session.refresh(msg)
-    return msg
-
-
-async def list_dispute_messages(
-    session: AsyncSession,
-    *,
-    dispute_id: UUID,
-) -> list[DisputeMessage]:
-    """List messages in a dispute thread ordered chronologically."""
-    stmt = (
-        select(DisputeMessage)
-        .where(DisputeMessage.dispute_id == dispute_id)
-        .order_by(DisputeMessage.created_at.asc())
-    )
-    return list((await session.execute(stmt)).scalars().all())
+__all__ = [
+    "add_dispute_message",
+    "cancel_user_order",
+    "compute_qr_hash",
+    "create_user_order",
+    "estimate_user_order",
+    "get_order_dispute",
+    "get_user_order",
+    "list_dispute_messages",
+    "list_user_orders",
+    "open_user_dispute",
+]

@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     tron_min_confirmations: int = 19
 
     tron_fee_station_enabled: bool = False
-    tron_fee_station_provider: str = "mock"  # "mock", "feee_io", "tronify"
+    tron_fee_station_provider: str = "feee_io"
     tron_fee_station_api_url: str = "https://api.feee.io"
     tron_fee_station_api_key: str | None = None
     tron_hot_wallet_address: str | None = None
