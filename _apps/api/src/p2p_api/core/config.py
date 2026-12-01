@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     tron_energy_min_threshold: int = 32_000
     tron_energy_rental_duration_hours: int = 1
 
+    crypto_pay_enabled: bool = False
+    crypto_pay_api_token: str | None = None
+    crypto_pay_base_url: str = "https://pay.crypt.bot/api"
+    crypto_pay_asset: str = "USDT"
+    crypto_pay_invoice_expires_in_seconds: int = 3600
+    crypto_pay_mock: bool = False
+
     cors_allowed_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:3000",

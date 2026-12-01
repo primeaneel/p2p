@@ -15,6 +15,12 @@ from p2p_domain.blockchain import (
     parse_trc20_transfer_event,
     sun_to_trx,
 )
+from p2p_domain.crypto_pay import (
+    CryptoPayInvoice,
+    CryptoPayTransfer,
+    compute_crypto_pay_signature,
+    verify_crypto_pay_signature,
+)
 from p2p_domain.enums import (
     AccountType,
     DisputeVerdict,
@@ -60,6 +66,8 @@ from p2p_domain.security import (
 
 __all__ = [
     "AccountType",
+    "CryptoPayInvoice",
+    "CryptoPayTransfer",
     "DEFAULT_TRC20_ENERGY_NEW_ACCOUNT",
     "DEFAULT_TRC20_ENERGY_REQUIRED",
     "DisputeVerdict",
@@ -78,6 +86,7 @@ __all__ = [
     "WithdrawalStatus",
     "calculate_energy_savings",
     "canonical_json_bytes",
+    "compute_crypto_pay_signature",
     "compute_hmac_sha256",
     "compute_receipt_content_hash",
     "compute_totp",
@@ -102,6 +111,7 @@ __all__ = [
     "sun_to_trx",
     "validate_telegram_oauth_data",
     "validate_telegram_webapp_data",
+    "verify_crypto_pay_signature",
     "verify_hmac_signature",
     "verify_pdf_receipt",
     "verify_password",

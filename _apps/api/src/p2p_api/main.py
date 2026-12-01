@@ -37,6 +37,7 @@ from p2p_api.api.v1.user import (
     router as user_orders_router,
 )
 from p2p_api.api.v1.wallet import router as wallet_router
+from p2p_api.api.v1.webhooks import router as webhooks_router
 from p2p_api.core.config import Settings, get_settings
 from p2p_api.core.metrics import record_request_metrics
 from p2p_api.db.redis import get_redis_client
@@ -337,6 +338,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(merchant_orders_router)
     app.include_router(trader_router)
     app.include_router(admin_router)
+    app.include_router(webhooks_router)
 
     from p2p_api.codegen import custom_openapi
 

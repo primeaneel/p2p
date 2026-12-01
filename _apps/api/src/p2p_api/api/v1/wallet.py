@@ -8,15 +8,23 @@ from uuid import uuid4
 from fastapi import APIRouter, Header, Query, status
 from p2p_domain.blockchain import is_valid_trc20_address
 from p2p_domain.exceptions import (
+    InsufficientBalanceError,
     InvalidPayloadError,
+    MaintenanceModeError,
     TwoFactorRequiredError,
     WithdrawalPolicyError,
 )
+from p2p_domain.finance import ZERO_USDT
 from p2p_domain.security import verify_totp
 from tronpy.keys import PrivateKey
 
 from p2p_api.api.deps import AuthUserDep, DbSessionDep, RedisDep, SettingsDep
 from p2p_api.api.schemas import (
+    CryptoPayCreateInvoiceRequest,
+    CryptoPayCreateInvoiceResponse,
+    CryptoPayPayoutRequest,
+    CryptoPayPayoutResponse,
+    CryptoPayStatusResponse,
     DepositAddressResponse,
     Enable2FARequest,
     Enable2FAResponse,
@@ -29,14 +37,22 @@ from p2p_api.api.schemas import (
     WalletWithdrawResponse,
     WithdrawalResponse,
 )
-from p2p_api.db.models import AccountType, OwnerType
+from p2p_api.db.models import AccountType, OwnerType, Withdrawal, WithdrawalStatus
+from p2p_api.db.redis import is_circuit_breaker_active
+from p2p_api.services.crypto_pay import CryptoPayClient
 from p2p_api.services.finance_ops import (
     configure_whitelist_address,
     list_owner_withdrawals,
     request_withdrawal,
     setup_owner_totp,
 )
-from p2p_api.services.ledger import deposit_to_account, get_or_create_account
+from p2p_api.services.ledger import (
+    complete_withdrawal_escrow,
+    deposit_to_account,
+    get_or_create_account,
+    release_withdrawal_escrow,
+    reserve_withdrawal_escrow,
+)
 
 router = APIRouter(prefix="/v1/wallet", tags=["wallet"])
 
@@ -261,3 +277,181 @@ async def get_wallet_withdrawals(
         limit=limit,
     )
     return [_to_withdrawal_response(w) for w in withdrawals]
+
+
+@router.post(
+    "/crypto-pay/invoice",
+    response_model=CryptoPayCreateInvoiceResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_crypto_pay_invoice(
+    body: CryptoPayCreateInvoiceRequest,
+    user: AuthUserDep,
+    settings: SettingsDep,
+) -> CryptoPayCreateInvoiceResponse:
+    """Create instant deposit invoice via Telegram @send (Crypto Bot)."""
+    client = CryptoPayClient(settings)
+    invoice = await client.create_invoice(
+        amount=body.amount_usdt,
+        asset=settings.crypto_pay_asset,
+        description=body.description or f"Deposit for user {user.id}",
+        payload=str(user.id),
+    )
+    return CryptoPayCreateInvoiceResponse(
+        invoice_id=invoice.invoice_id,
+        pay_url=invoice.pay_url,
+        bot_invoice_url=invoice.bot_invoice_url,
+        amount_usdt=f"{invoice.amount:.6f}",
+        asset=invoice.asset,
+        status=invoice.status,
+        created_at=invoice.created_at,
+    )
+
+
+@router.post(
+    "/crypto-pay/payout",
+    response_model=CryptoPayPayoutResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_crypto_pay_payout(
+    body: CryptoPayPayoutRequest,
+    user: AuthUserDep,
+    session: DbSessionDep,
+    redis_client: RedisDep,
+    settings: SettingsDep,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    x_2fa_code: Annotated[str | None, Header(alias="X-2FA-Code")] = None,
+) -> CryptoPayPayoutResponse:
+    """Request an instant zero-fee payout to Telegram ID via @send (Crypto Bot)."""
+    if not idempotency_key or not idempotency_key.strip():
+        raise InvalidPayloadError("Missing required Idempotency-Key header")
+
+    if await is_circuit_breaker_active(redis_client):
+        raise MaintenanceModeError(
+            "Platform withdrawals temporarily paused by financial circuit breaker"
+        )
+
+    # 2FA check if enabled on user profile
+    if user.is_2fa_enabled:
+        totp = (x_2fa_code or body.totp_code or "").strip()
+        if not totp or not verify_totp(user.totp_secret, totp):
+            raise TwoFactorRequiredError("Invalid or missing 2FA TOTP code")
+
+    target_tg_id = body.telegram_id or user.telegram_id
+    if not target_tg_id:
+        raise InvalidPayloadError(
+            "Target telegram_id is required either in request body or linked to user profile"
+        )
+
+    # Check available balance
+    user_avail = await get_or_create_account(
+        session,
+        account_type=AccountType.USER_AVAILABLE,
+        owner_type=OwnerType.USER,
+        owner_id=user.id,
+    )
+    if user_avail.balance_usdt < body.amount_usdt:
+        raise InsufficientBalanceError(
+            f"Insufficient available balance: {user_avail.balance_usdt} < {body.amount_usdt} USDT"
+        )
+
+    withdrawal_id = uuid4()
+    withdrawal = Withdrawal(
+        id=withdrawal_id,
+        owner_type=OwnerType.USER.value,
+        owner_id=user.id,
+        target_address=f"tg:{target_tg_id}",
+        amount_usdt=body.amount_usdt,
+        network_fee_usdt=ZERO_USDT,
+        status=WithdrawalStatus.PENDING.value,
+    )
+    session.add(withdrawal)
+    await session.flush()
+
+    # Reserve funds in escrow
+    await reserve_withdrawal_escrow(
+        session,
+        owner_type=OwnerType.USER,
+        owner_id=user.id,
+        withdrawal_id=withdrawal_id,
+        amount_usdt=body.amount_usdt,
+        idempotency_key=f"escrow:reserve:{idempotency_key}",
+    )
+    await session.commit()
+
+    # Execute transfer via CryptoPayClient
+    client = CryptoPayClient(settings)
+    try:
+        transfer = await client.transfer(
+            user_id=target_tg_id,
+            amount=body.amount_usdt,
+            asset=settings.crypto_pay_asset,
+            spend_id=f"payout:{withdrawal_id}",
+            comment=f"Payout withdrawal {withdrawal_id}",
+        )
+    except Exception as exc:
+        # Release escrow back to user on failure
+        await release_withdrawal_escrow(
+            session,
+            owner_type=OwnerType.USER,
+            owner_id=user.id,
+            withdrawal_id=withdrawal_id,
+            amount_usdt=body.amount_usdt,
+            idempotency_key=f"escrow:release:{idempotency_key}",
+        )
+        withdrawal.status = WithdrawalStatus.FAILED.value
+        withdrawal.failure_reason = str(exc)
+        session.add(withdrawal)
+        await session.commit()
+        raise
+
+    # Complete escrow on success
+    await complete_withdrawal_escrow(
+        session,
+        owner_type=OwnerType.USER,
+        owner_id=user.id,
+        withdrawal_id=withdrawal_id,
+        amount_usdt=body.amount_usdt,
+        network_fee_usdt=ZERO_USDT,
+        idempotency_key=f"escrow:complete:{idempotency_key}",
+    )
+    withdrawal.status = WithdrawalStatus.COMPLETED.value
+    withdrawal.tx_hash = f"cp_transfer_{transfer.transfer_id}"
+    session.add(withdrawal)
+    await session.commit()
+
+    return CryptoPayPayoutResponse(
+        transfer_id=transfer.transfer_id,
+        user_id=transfer.user_id,
+        amount_usdt=f"{transfer.amount:.6f}",
+        asset=transfer.asset,
+        status=transfer.status,
+        completed_at=transfer.completed_at,
+    )
+
+
+@router.get(
+    "/crypto-pay/status",
+    response_model=CryptoPayStatusResponse,
+)
+async def get_crypto_pay_status(
+    _user: AuthUserDep,
+    settings: SettingsDep,
+) -> CryptoPayStatusResponse:
+    """Retrieve status and balance of Crypto Pay (@send) integration."""
+    client = CryptoPayClient(settings)
+    me = await client.get_me()
+    balances_raw = await client.get_balance()
+    balances = [
+        {
+            "asset": str(b.get("currency_code", "USDT")),
+            "available": str(b.get("available", "0")),
+        }
+        for b in balances_raw
+    ]
+    return CryptoPayStatusResponse(
+        enabled=settings.crypto_pay_enabled,
+        bot_username=me.get("bot_username", "CryptoBot"),
+        app_name=me.get("name", "P2P Processing"),
+        balances=balances,
+    )

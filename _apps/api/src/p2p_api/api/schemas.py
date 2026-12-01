@@ -680,3 +680,40 @@ class TronEnergyRentResponse(BaseModel):
     cost_trx: str
     status: str
     tx_hash: str | None = None
+
+
+class CryptoPayCreateInvoiceRequest(BaseModel):
+    amount_usdt: StrictDecimal = Field(gt=Decimal("0.000000"))
+    description: str | None = None
+
+
+class CryptoPayCreateInvoiceResponse(BaseModel):
+    invoice_id: int
+    pay_url: str
+    bot_invoice_url: str
+    amount_usdt: str
+    asset: str
+    status: str
+    created_at: datetime | None = None
+
+
+class CryptoPayPayoutRequest(BaseModel):
+    amount_usdt: StrictDecimal = Field(gt=Decimal("0.000000"))
+    telegram_id: int | None = None
+    totp_code: str | None = None
+
+
+class CryptoPayPayoutResponse(BaseModel):
+    transfer_id: int
+    user_id: int
+    amount_usdt: str
+    asset: str
+    status: str
+    completed_at: datetime | None = None
+
+
+class CryptoPayStatusResponse(BaseModel):
+    enabled: bool
+    bot_username: str
+    app_name: str
+    balances: list[dict[str, str]]

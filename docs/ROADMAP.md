@@ -26,6 +26,7 @@
 | **9. Аутентификация и клиентский контур (`user`)**    | Готово | 8 / 8     | 8           |
 | **10. Миграция схемы БД на единую таблицу `users`**   | Готово | 4 / 4     | 4           |
 | **11. Очистка устаревшего B2B-контура**               | Готово | 4 / 4     | 4           |
+| **12. Интеграция с Telegram @send (Crypto Pay)**      | Готово | 4 / 4     | 4           |
 
 ---
 
@@ -284,6 +285,25 @@
       (активные ордера, конверсия, время в Escrow, объем ликвидности).
 - [x] **Алертинг (Telegram Ops)**: Алерты на отвал Bybit WS > 30с, лаг Tron поллинга, всплеск 5xx >
       0.5%, остаток TRX/USDT на горячем кошельке ниже порога, Circuit Breaker.
+
+### 9.6. Интеграция с Telegram @send (Crypto Pay API / @CryptoBot)
+
+- [x] **Клиент Crypto Pay API (`p2p_api.services.crypto_pay`)**:
+  - Асинхронный HTTP-клиент к `pay.crypt.bot/api/` (и testnet);
+  - Методы `get_me()`, `get_balance()`, `create_invoice()`, `transfer()`, `get_invoices()`;
+  - Настройки `crypto_pay_api_token`, `crypto_pay_base_url`, `crypto_pay_enabled`.
+- [x] **Криптографическая верификация вебхуков (`p2p_domain.crypto_pay`)**:
+  - Проверка заголовка `crypto-pay-api-signature` алгоритмом `HMAC-SHA256(SHA256(token), raw_body)`;
+  - Timing-safe сравнение подписей и защита от подделки запросов.
+- [x] **Мгновенные депозиты через @send (`/v1/wallet/crypto-pay/invoice` и
+      `/v1/webhooks/crypto-pay`)**:
+  - Генерация инвойсов Crypto Pay с прямой ссылкой на оплату в Telegram (`t.me/send` /
+    `@CryptoBot`);
+  - Вебхук обработки события `invoice_paid` с идемпотентным зачислением на счет `user_available`
+    через Double-Entry Ledger.
+- [x] **Мгновенные выплаты через @send (`/v1/wallet/crypto-pay/payout`)**:
+  - Вывод средств напрямую на Telegram ID пользователя через метод `transfer`;
+  - Гарантия защиты от повторных списаний через `spend_id` и резервирование в Escrow леджера.
 
 ---
 
