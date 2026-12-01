@@ -26,6 +26,8 @@ import {
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 
+import { TotpSetupCard } from "@/features/totp-2fa";
+
 export function WalletView() {
   const { t } = useTranslation();
   const [targetAddress, setTargetAddress] = React.useState("");
@@ -150,6 +152,8 @@ export function WalletView() {
           </form>
         </CardContent>
       </Card>
+
+      <TotpSetupCard />
 
       <Card>
         <CardHeader>

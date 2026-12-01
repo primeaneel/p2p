@@ -3,6 +3,7 @@
 import {
   useLoginUserV1AuthLoginPost,
   useRegisterUserV1AuthRegisterPost,
+  useTraderLoginV1AuthTokenTraderPost,
 } from "@generated/endpoints/auth/auth";
 import {
   Alert,
@@ -23,6 +24,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/app/providers";
+import { TelegramAuthCard } from "@/features/telegram-auth";
 
 export function AuthView() {
   const { t } = useTranslation();
@@ -32,6 +34,7 @@ export function AuthView() {
   const [password, setPassword] = React.useState("");
   const [role, setRole] = React.useState("user");
   const [traderInput, setTraderInput] = React.useState(traderKey ?? "");
+  const [traderPassword, setTraderPassword] = React.useState("");
   const [message, setMessage] = React.useState<string | null>(null);
 
   const loginMutation = useLoginUserV1AuthLoginPost({
@@ -47,6 +50,16 @@ export function AuthView() {
     mutation: {
       onSuccess: (data) => {
         setTokens(data.access_token, data.refresh_token);
+        setMessage(t("auth.tokenSaved"));
+      },
+    },
+  });
+
+  const traderLoginMutation = useTraderLoginV1AuthTokenTraderPost({
+    mutation: {
+      onSuccess: (data) => {
+        setTokens(data.access_token, data.refresh_token);
+        setTraderKey(traderInput.trim() || null);
         setMessage(t("auth.tokenSaved"));
       },
     },
@@ -68,7 +81,15 @@ export function AuthView() {
 
   const handleSaveTraderKey = (e: React.FormEvent) => {
     e.preventDefault();
-    setTraderKey(traderInput.trim() || null);
+    setMessage(null);
+    const trimmedKey = traderInput.trim();
+    if (trimmedKey && traderPassword) {
+      traderLoginMutation.mutate({
+        data: { api_key: trimmedKey, password: traderPassword },
+      });
+      return;
+    }
+    setTraderKey(trimmedKey || null);
     setMessage(t("auth.tokenSaved"));
   };
 
@@ -80,9 +101,11 @@ export function AuthView() {
       </div>
 
       {message && <Alert variant="success">{message}</Alert>}
-      {(loginMutation.isError || registerMutation.isError) && (
+      {(loginMutation.isError || registerMutation.isError || traderLoginMutation.isError) && (
         <Alert variant="destructive">{t("common.error")}</Alert>
       )}
+
+      <TelegramAuthCard onSuccess={setMessage} />
 
       <Tabs defaultValue="login" className="w-full">
         <TabsList className="grid w-full grid-cols-3">
@@ -181,8 +204,17 @@ export function AuthView() {
                     onChange={(e) => setTraderInput(e.target.value)}
                   />
                 </div>
-                <Button type="submit" className="w-full">
-                  {t("auth.saveTraderKey")}
+                <div className="space-y-2">
+                  <Label htmlFor="trader-password-input">{t("auth.traderPassword")}</Label>
+                  <Input
+                    id="trader-password-input"
+                    type="password"
+                    value={traderPassword}
+                    onChange={(e) => setTraderPassword(e.target.value)}
+                  />
+                </div>
+                <Button type="submit" className="w-full" disabled={traderLoginMutation.isPending}>
+                  {traderLoginMutation.isPending ? t("common.loading") : t("auth.saveTraderKey")}
                 </Button>
               </form>
             </CardContent>

@@ -24,7 +24,9 @@
     "createdAt": "Created",
     "noData": "No data",
     "authenticated": "Authenticated",
-    "guest": "Guest"
+    "guest": "Guest",
+    "copy": "Copy",
+    "copied": "Copied"
   },
   "home": {
     "badge": "SBP / NSPK • Liquid Glass Client",
@@ -58,7 +60,14 @@
     "loginBtn": "Sign In",
     "registerBtn": "Register",
     "saveTraderKey": "Save Trader Key",
-    "tokenSaved": "Access token saved in browser."
+    "traderPassword": "Password (optional for JWT)",
+    "tokenSaved": "Access token saved in browser.",
+    "telegramTitle": "Telegram Sign-In",
+    "telegramSubtitle": "Sign in via Telegram WebApp initData or Telegram Login Widget (OAuth).",
+    "telegramWebAppBtn": "Sign in with Telegram WebApp",
+    "telegramWebAppUnavailable": "Telegram WebApp initData is not detected in this browser.",
+    "telegramOAuthLabel": "Telegram Login Widget (OAuth)",
+    "telegramBotUnconfigured": "Set NEXT_PUBLIC_TELEGRAM_BOT_USERNAME to enable the Telegram Login Widget."
   },
   "user": {
     "title": "User Orders",
@@ -69,7 +78,30 @@
     "createBtn": "Create Order",
     "ordersList": "My Orders",
     "cancelOrder": "Cancel",
-    "disputeOrder": "Open Dispute"
+    "disputeOrder": "Open Dispute",
+    "disputeChat": "Dispute Chat",
+    "disputeReason": "Dispute Reason",
+    "disputeReasonPlaceholder": "Describe the payment issue...",
+    "disputeNoMessages": "No messages in this dispute yet.",
+    "disputeMessagePlaceholder": "Write a message to support/trader...",
+    "sendMessage": "Send Message",
+    "scanCamera": "Scan Camera",
+    "stopCamera": "Stop Camera",
+    "uploadQrImage": "Upload QR Image",
+    "qrScannerUnsupported": "BarcodeDetector API is not supported in this browser.",
+    "qrCameraUnavailable": "Camera access is unavailable.",
+    "qrNotFoundInImage": "No QR code found in the selected image.",
+    "downloadReceipt": "Download Receipt",
+    "expired": "Expired",
+    "merchant": "Merchant",
+    "bank": "Bank",
+    "purpose": "Purpose"
+  },
+  "orderStatus": {
+    "created": "Created",
+    "processing": "Processing",
+    "awaiting_receipt": "Receipt",
+    "paid": "Paid"
   },
   "wallet": {
     "title": "USDT Wallet (TRC-20)",
@@ -82,7 +114,17 @@
     "toAddress": "Destination Address (TRC-20)",
     "totp": "2FA Code",
     "withdrawBtn": "Submit Withdrawal",
-    "withdrawals": "Withdrawal History"
+    "withdrawals": "Withdrawal History",
+    "twoFaTitle": "Two-Factor Authentication (TOTP 2FA)",
+    "twoFaSubtitle": "Scan the QR code with Google Authenticator or 1Password, then confirm with a 6-digit code.",
+    "twoFaSetupBtn": "Setup 2FA",
+    "twoFaSecret": "Manual Secret Key",
+    "twoFaConfirmLabel": "Confirm 6-digit code to enable",
+    "twoFaEnableBtn": "Enable 2FA",
+    "twoFaEnabled": "2FA has been enabled for your account.",
+    "twoFaVerifyLabel": "Verify existing 2FA code",
+    "twoFaVerifyBtn": "Verify Code",
+    "twoFaVerifySuccess": "2FA code is valid."
   },
   "trader": {
     "title": "Trader Workspace",

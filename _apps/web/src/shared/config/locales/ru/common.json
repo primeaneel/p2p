@@ -24,7 +24,9 @@
     "createdAt": "Создан",
     "noData": "Нет данных",
     "authenticated": "Авторизован",
-    "guest": "Гость"
+    "guest": "Гость",
+    "copy": "Копировать",
+    "copied": "Скопировано"
   },
   "home": {
     "badge": "СБП / НСПК • Liquid Glass Клиент",
@@ -58,7 +60,14 @@
     "loginBtn": "Войти",
     "registerBtn": "Зарегистрироваться",
     "saveTraderKey": "Сохранить ключ трейдера",
-    "tokenSaved": "Токен доступа сохранён в браузере."
+    "traderPassword": "Пароль (опционально для JWT)",
+    "tokenSaved": "Токен доступа сохранён в браузере.",
+    "telegramTitle": "Вход через Telegram",
+    "telegramSubtitle": "Авторизация через Telegram WebApp initData или Telegram Login Widget (OAuth).",
+    "telegramWebAppBtn": "Войти через Telegram WebApp",
+    "telegramWebAppUnavailable": "Telegram WebApp initData не обнаружен в этом браузере.",
+    "telegramOAuthLabel": "Telegram Login Widget (OAuth)",
+    "telegramBotUnconfigured": "Задайте NEXT_PUBLIC_TELEGRAM_BOT_USERNAME для включения виджета Telegram OAuth."
   },
   "user": {
     "title": "Заявки пользователя",
@@ -69,7 +78,30 @@
     "createBtn": "Создать заявку",
     "ordersList": "Мои заявки",
     "cancelOrder": "Отменить",
-    "disputeOrder": "Открыть спор"
+    "disputeOrder": "Открыть спор",
+    "disputeChat": "Чат спора",
+    "disputeReason": "Причина спора",
+    "disputeReasonPlaceholder": "Опишите проблему с оплатой...",
+    "disputeNoMessages": "В этом споре пока нет сообщений.",
+    "disputeMessagePlaceholder": "Напишите сообщение в арбитраж...",
+    "sendMessage": "Отправить",
+    "scanCamera": "Сканировать камерой",
+    "stopCamera": "Остановить камеру",
+    "uploadQrImage": "Загрузить фото QR",
+    "qrScannerUnsupported": "BarcodeDetector API не поддерживается в этом браузере.",
+    "qrCameraUnavailable": "Доступ к камере недоступен.",
+    "qrNotFoundInImage": "QR-код на изображении не найден.",
+    "downloadReceipt": "Скачать чек",
+    "expired": "Истёк",
+    "merchant": "Получатель",
+    "bank": "Банк",
+    "purpose": "Назначение"
+  },
+  "orderStatus": {
+    "created": "Создан",
+    "processing": "В работе",
+    "awaiting_receipt": "Чек",
+    "paid": "Оплачен"
   },
   "wallet": {
     "title": "Кошелёк USDT (TRC-20)",
@@ -82,7 +114,17 @@
     "toAddress": "Адрес получателя (TRC-20)",
     "totp": "Код 2FA",
     "withdrawBtn": "Создать вывод",
-    "withdrawals": "История выводов"
+    "withdrawals": "История выводов",
+    "twoFaTitle": "Двухфакторная аутентификация (TOTP 2FA)",
+    "twoFaSubtitle": "Отсканируйте QR-код в Google Authenticator или 1Password и подтвердите 6-значным кодом.",
+    "twoFaSetupBtn": "Настроить 2FA",
+    "twoFaSecret": "Секретный ключ (вручную)",
+    "twoFaConfirmLabel": "Введите 6-значный код для активации",
+    "twoFaEnableBtn": "Включить 2FA",
+    "twoFaEnabled": "2FA успешно включена для вашего аккаунта.",
+    "twoFaVerifyLabel": "Проверить действующий код 2FA",
+    "twoFaVerifyBtn": "Проверить код",
+    "twoFaVerifySuccess": "Код 2FA подтверждён."
   },
   "trader": {
     "title": "Кабинет трейдера",

@@ -22,14 +22,35 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { OrderCard } from "@/entities/order";
+import { OrderDisputeDialog } from "@/features/order-dispute";
+import { QrScanner } from "@/features/qr-scanner";
+
+const ACTIVE_ORDER_STATUSES = new Set(["created", "processing", "awaiting_receipt"]);
+const CANCELLABLE_STATUSES = new Set(["created", "processing"]);
 
 export function UserView() {
   const { t } = useTranslation();
   const [qrPayload, setQrPayload] = React.useState("");
   const [amountRub, setAmountRub] = React.useState("1500.00");
 
-  const ordersQuery = useListOrdersEndpointV1UserOrdersGet();
-  const parseQrMutation = useParseQrV1UserOrdersParseQrPost();
+  const ordersQuery = useListOrdersEndpointV1UserOrdersGet(undefined, {
+    query: {
+      refetchInterval: (query) => {
+        const list = query.state.data;
+        if (!list) return false;
+        return list.some((o) => ACTIVE_ORDER_STATUSES.has(o.status.toLowerCase())) ? 5000 : false;
+      },
+    },
+  });
+  const parseQrMutation = useParseQrV1UserOrdersParseQrPost({
+    mutation: {
+      onSuccess: (data) => {
+        if (data.amount_rub) {
+          setAmountRub(data.amount_rub);
+        }
+      },
+    },
+  });
   const quoteMutation = useEstimateOrderV1UserOrdersQuotePost();
   const createMutation = useCreateOrderEndpointV1UserOrdersCreatePost({
     mutation: {
@@ -45,6 +66,14 @@ export function UserView() {
       },
     },
   });
+
+  const handleQrDetected = React.useCallback(
+    (payload: string) => {
+      setQrPayload(payload);
+      parseQrMutation.mutate({ data: { qr_payload: payload } });
+    },
+    [parseQrMutation],
+  );
 
   const handleParseQr = () => {
     parseQrMutation.mutate({ data: { qr_payload: qrPayload } });
@@ -74,6 +103,8 @@ export function UserView() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleCreateOrder} className="space-y-4">
+            <QrScanner onDetected={handleQrDetected} />
+
             <div className="space-y-2">
               <Label htmlFor="qr-payload">{t("user.qrPayload")}</Label>
               <Input
@@ -123,7 +154,36 @@ export function UserView() {
                 {quoteMutation.data.total_user_usdt}
               </Alert>
             )}
-            {parseQrMutation.data && <Alert>{JSON.stringify(parseQrMutation.data)}</Alert>}
+            {parseQrMutation.data && (
+              <Alert>
+                <div className="space-y-1 text-xs">
+                  {parseQrMutation.data.merchant_name && (
+                    <p>
+                      <span className="text-slate-400">{t("user.merchant")}:</span>{" "}
+                      {parseQrMutation.data.merchant_name}
+                    </p>
+                  )}
+                  {parseQrMutation.data.bank_name && (
+                    <p>
+                      <span className="text-slate-400">{t("user.bank")}:</span>{" "}
+                      {parseQrMutation.data.bank_name}
+                    </p>
+                  )}
+                  {parseQrMutation.data.amount_rub && (
+                    <p>
+                      <span className="text-slate-400">{t("common.amountRub")}:</span>{" "}
+                      {parseQrMutation.data.amount_rub} RUB
+                    </p>
+                  )}
+                  {parseQrMutation.data.payment_purpose && (
+                    <p>
+                      <span className="text-slate-400">{t("user.purpose")}:</span>{" "}
+                      {parseQrMutation.data.payment_purpose}
+                    </p>
+                  )}
+                </div>
+              </Alert>
+            )}
             {createMutation.isError && <Alert variant="destructive">{t("common.error")}</Alert>}
           </form>
         </CardContent>
@@ -151,15 +211,30 @@ export function UserView() {
                   status={order.status}
                   amountRub={order.amount_rub}
                   amountUsdt={order.total_user_usdt}
+                  rateLocked={order.rate_locked}
+                  expiresAt={order.expires_at}
+                  receiptUrl={order.receipt_url}
                   action={
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => cancelMutation.mutate({ orderId: order.order_id })}
-                      disabled={cancelMutation.isPending}
-                    >
-                      {t("user.cancelOrder")}
-                    </Button>
+                    <>
+                      {CANCELLABLE_STATUSES.has(order.status.toLowerCase()) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => cancelMutation.mutate({ orderId: order.order_id })}
+                          disabled={cancelMutation.isPending}
+                        >
+                          {t("user.cancelOrder")}
+                        </Button>
+                      )}
+                      {order.status.toLowerCase() !== "cancelled" &&
+                        order.status.toLowerCase() !== "expired" && (
+                          <OrderDisputeDialog
+                            orderId={order.order_id}
+                            status={order.status}
+                            onOrderUpdated={() => void ordersQuery.refetch()}
+                          />
+                        )}
+                    </>
                   }
                 />
               ))}

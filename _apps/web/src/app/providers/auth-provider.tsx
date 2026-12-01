@@ -18,6 +18,8 @@ const AuthContext = React.createContext<AuthContextValue | null>(null);
 const listeners = new Set<() => void>();
 let cachedSnapshot: AuthState = { accessToken: null, traderKey: null };
 
+export const AUTH_CHANGED_EVENT = "p2p-auth-changed";
+
 function emitChange() {
   for (const listener of listeners) {
     listener();
@@ -26,7 +28,17 @@ function emitChange() {
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  if (typeof window !== "undefined") {
+    window.addEventListener(AUTH_CHANGED_EVENT, listener);
+    window.addEventListener("storage", listener);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== "undefined") {
+      window.removeEventListener(AUTH_CHANGED_EVENT, listener);
+      window.removeEventListener("storage", listener);
+    }
+  };
 }
 
 function getSnapshot(): AuthState {

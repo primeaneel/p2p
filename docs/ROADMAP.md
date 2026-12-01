@@ -369,16 +369,22 @@
 
 ### 10.2. Следующие этапы развития клиентской части
 
-- [ ] **Этап 1 — Аутентификация, 2FA и Refresh Token Flow**:
-  - Автоматическое обновление истёкшего `access_token` через `/v1/auth/refresh` в Axios interceptor;
+- [x] **Этап 1 — Аутентификация, 2FA и Refresh Token Flow (Выполнено)**:
+  - Автоматическое обновление истёкшего `access_token` через `/v1/auth/refresh` в Axios interceptor
+    (`src/shared/api/mutator.ts`, синхронизация с `AuthProvider`);
   - Полноценный экран настройки и подтверждения TOTP 2FA (`/v1/wallet/2fa/setup`,
-    `/v1/wallet/2fa/enable`, `/v1/auth/2fa/verify`) с QR-кодом;
-  - Поддержка входа через Telegram WebApp `initData` и Telegram OAuth.
-- [ ] **Этап 2 — Полноценный User Flow оплаты QR**:
-  - Сканирование QR-кода с камеры (WebRTC / `BarcodeDetector`) и загрузка изображения QR;
-  - Таймер обратного отсчёта TTL ордера (`expires_at`), прогресс статусов FSM (`created` ->
-    `processing` -> `awaiting_receipt` -> `paid`) и скачивание PDF-чека по presigned URL;
-  - Интерактивный чат спора (`/v1/user/orders/{order_id}/dispute/messages`) с вложениями.
+    `/v1/wallet/2fa/enable`, `/v1/auth/2fa/verify`) с локальной генерацией QR-кода
+    (`TotpSetupCard`);
+  - Поддержка входа через Telegram WebApp `initData`, Telegram OAuth (`TelegramAuthCard`) и
+    JWT-входа трейдера (`/v1/auth/token/trader`).
+- [x] **Этап 2 — Полноценный User Flow оплаты QR (Выполнено)**:
+  - Сканирование QR-кода с камеры (WebRTC / `BarcodeDetector`) и загрузка изображения QR
+    (`QrScanner`);
+  - Таймер обратного отсчёта TTL ордера (`OrderTtlTimer`), прогресс статусов FSM
+    (`OrderFsmProgress`: `created` -> `processing` -> `awaiting_receipt` -> `paid`) и скачивание
+    PDF-чека по presigned URL;
+  - Интерактивный диалог открытия спора и чат спора (`/v1/user/orders/{order_id}/dispute`,
+    `/v1/user/orders/{order_id}/dispute/messages`) в `OrderDisputeDialog`.
 - [ ] **Этап 3 — Расширенное рабочее место трейдера и админ-арбитраж**:
   - Загрузка банковского PDF-чека (`multipart/form-data` на `/v1/trader/orders/{order_id}/receipt`)
     с предпросмотром;
