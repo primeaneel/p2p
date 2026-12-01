@@ -93,6 +93,7 @@ from p2p_api.services.orders import (
     resolve_dispute,
 )
 from p2p_api.services.tron_energy import TronFeeStationService
+from p2p_api.services.tron_signer import TronSignerService
 from p2p_api.tasks.webhooks import redeliver_order_webhook_async
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
@@ -380,6 +381,30 @@ async def admin_confirm_withdrawal(
         withdrawal_id=withdrawal_id,
         tx_hash=payload.tx_hash,
     )
+    return to_withdrawal_response(withdrawal)
+
+
+@router.post(
+    "/withdrawals/{withdrawal_id}/auto-payout",
+    response_model=WithdrawalResponse,
+)
+async def admin_auto_payout_withdrawal(
+    withdrawal_id: UUID,
+    _admin: AuthAdminDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
+    redis_client: RedisDep,
+) -> WithdrawalResponse:
+    """Sign and broadcast a pending TRC-20 withdrawal via Hot Wallet Signer Service."""
+    from sqlalchemy import select
+
+    from p2p_api.db.models import Withdrawal
+
+    signer = TronSignerService(settings, redis_client=redis_client)
+    await signer.process_withdrawal_payout(session, withdrawal_id=withdrawal_id)
+    withdrawal = (
+        await session.execute(select(Withdrawal).where(Withdrawal.id == withdrawal_id))
+    ).scalar_one()
     return to_withdrawal_response(withdrawal)
 
 

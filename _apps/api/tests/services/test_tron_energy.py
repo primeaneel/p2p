@@ -67,13 +67,7 @@ async def test_estimate_transfer_energy_recipient_with_usdt() -> None:
     mock_response = httpx.Response(
         200,
         json={
-            "data": [
-                {
-                    "trc20": [
-                        {"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t": "100000000"}
-                    ]
-                }
-            ]
+            "data": [{"trc20": [{"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t": "100000000"}]}]
         },
         request=httpx.Request("GET", "https://api.trongrid.io"),
     )

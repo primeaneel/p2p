@@ -16,7 +16,6 @@ from p2p_domain.exceptions import (
 )
 from p2p_domain.finance import ZERO_USDT
 from p2p_domain.security import verify_totp
-from tronpy.keys import PrivateKey
 
 from p2p_api.api.deps import AuthUserDep, DbSessionDep, RedisDep, SettingsDep
 from p2p_api.api.schemas import (
@@ -47,6 +46,7 @@ from p2p_api.services.finance_ops import (
     request_withdrawal,
     setup_owner_totp,
 )
+from p2p_api.services.hd_wallet import allocate_user_deposit_address
 from p2p_api.services.ledger import (
     complete_withdrawal_escrow,
     deposit_to_account,
@@ -91,17 +91,16 @@ async def get_wallet_balances(
 async def get_or_create_deposit_address(
     user: AuthUserDep,
     session: DbSessionDep,
+    settings: SettingsDep,
 ) -> DepositAddressResponse:
     """Generate or retrieve dedicated TRC-20 USDT deposit address for the authenticated user."""
-    if not user.deposit_trc20_address:
-        address = PrivateKey.random().public_key.to_base58check_address()
-        user.deposit_trc20_address = address
-        session.add(user)
-        await session.commit()
-        await session.refresh(user)
-
+    address = await allocate_user_deposit_address(
+        session,
+        user=user,
+        settings=settings,
+    )
     return DepositAddressResponse(
-        address=user.deposit_trc20_address or "",
+        address=address,
         currency="USDT",
         network="TRC20",
     )

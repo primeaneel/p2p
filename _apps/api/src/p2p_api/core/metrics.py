@@ -139,7 +139,7 @@ def _normalize_metric_path(path: str) -> str:
     parts = path.strip("/").split("/")
     clean_parts: list[str] = []
     for part in parts:
-        if (len(part) == 36 and part.count("-") == 4) or part.isdigit():  # UUID or int
+        if (len(part) == 36 and part.count("-") == 4) or part.isdigit():
             clean_parts.append("{id}")
         else:
             clean_parts.append(part)

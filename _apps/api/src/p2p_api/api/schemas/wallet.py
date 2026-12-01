@@ -149,6 +149,7 @@ class CryptoPayStatusResponse(BaseModel):
     app_name: str
     balances: list[dict[str, str]]
 
+
 class TronEnergyStatusResponse(BaseModel):
     hot_wallet_address: str | None
     fee_station_enabled: bool

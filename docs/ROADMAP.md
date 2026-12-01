@@ -27,6 +27,7 @@
 | **10. Миграция схемы БД на единую таблицу `users`**   | Готово | 4 / 4     | 4           |
 | **11. Очистка устаревшего B2B-контура**               | Готово | 4 / 4     | 4           |
 | **12. Интеграция с Telegram @send (Crypto Pay)**      | Готово | 4 / 4     | 4           |
+| **13. Депозитарий TRC-20, Sweeper и Signer**          | Готово | 3 / 3     | 3           |
 
 ---
 
@@ -305,20 +306,33 @@
   - Вывод средств напрямую на Telegram ID пользователя через метод `transfer`;
   - Гарантия защиты от повторных списаний через `spend_id` и резервирование в Escrow леджера.
 
+### 9.7. Депозитарий TRC-20, Sweeper и Signer
+
+- [x] **HD Wallet (BIP-44) для адресов депозита (`p2p_domain.blockchain`)**:
+  - Детерминированная генерация Base58 Tron-адресов по пути `m/44'/195'/0'/0/{index}` из
+    мастер-мнемоники / seed;
+  - Хранение `deposit_account_index` у пользователей для гарантированного восстановления приватного
+    ключа;
+  - Исключение потери пользовательских депозитов.
+- [x] **Sweeping-воркер сбора ликвидности (`p2p_api.tasks.blockchain`,
+      `p2p_api.services.sweeper`)**:
+  - Фоновый периодический мониторинг депозитных адресов с USDT-балансом выше порога;
+  - Проверка и обеспечение энергии/TRX для оплаты комиссии сети;
+  - Автоматический перевод USDT на центральный Hot Wallet платформы с аудитом и статусом.
+- [x] **Автоматизация / полуавтоматизация выплат с Hot Wallet (`p2p_api.services.tron_signer`)**:
+  - Модуль подписания транзакций вывода (Signer Service) приватным ключом Hot Wallet;
+  - Проверка суточных и разовых лимитов и резервирования энергии через Fee Station перед отправкой;
+  - Верификация транзакции, эндпоинт `/v1/admin/withdrawals/{withdrawal_id}/auto-payout` и
+    обновление статуса вывода в БД с получением `tx_hash`.
+
 ---
 
 ## План следующих шагов реализации
 
-1. **Шаг 1 (Request Context, CORS & Security Headers):** Middleware для извлечения `client_ip` и
-   `user_agent`, проброс в контекст логов, настройка `CORSMiddleware` и security-заголовков (HSTS,
-   CSP, nosniff, DENY).
-2. **Шаг 2 (PostgreSQL Connection Pool Timeouts):** Настройка `statement_timeout`,
-   `idle_in_transaction_session_timeout` и `lock_timeout` в `get_engine()` для защиты от дедлоков и
-   зависших транзакций.
-3. **Шаг 3 (Redis Rate Limiter):** Реализация декоратора / зависимости скользящего окна Redis для
-   эндпоинтов `/v1/auth/login`, `/v1/auth/telegram/*`, `/v1/auth/2fa/verify`,
-   `/v1/user/orders/create`.
-4. **Шаг 4 (Continuous Ledger Watchdog & Circuit Breaker):** Celery-задача проверки целостности
-   двойной записи `SUM(debit) == SUM(credit)` и балансов счетов с автоматическим Circuit Breaker.
-5. **Шаг 5 (Trader Dynamic Collateral & Auto-Suspension):** Проверка залогового обеспечения трейдера
-   и авто-приостановка при превышении лимита споров (> 3 подряд).
+1. **Шаг 1 (HD Wallet BIP-44):** Реализация функции деривации адресов и ключей
+   `m/44'/195'/0'/0/{index}` в `p2p_domain.blockchain`, добавление `deposit_account_index` в модель
+   `User` и миграция Alembic.
+2. **Шаг 2 (Sweeper Worker):** Сервис и Celery-задача сбора ликвидности с депозитных адресов
+   пользователей на Hot Wallet платформы.
+3. **Шаг 3 (Tron Signer Service):** Модуль автоматизированного подписания выплат с Hot Wallet с
+   проверкой лимитов и оптимизацией энергии.

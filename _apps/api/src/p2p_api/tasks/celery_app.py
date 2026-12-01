@@ -75,6 +75,14 @@ celery_app.conf.update(
             "task": "p2p_api.tasks.blockchain.poll_trc20_deposits_task",
             "schedule": 15.0,
         },
+        "sweep-trc20-deposits-every-5m": {
+            "task": "p2p_api.tasks.blockchain.sweep_trc20_deposits_task",
+            "schedule": 300.0,
+        },
+        "process-trc20-withdrawals-every-30s": {
+            "task": "p2p_api.tasks.blockchain.process_trc20_withdrawals_task",
+            "schedule": 30.0,
+        },
         "process-order-timers-every-15s": {
             "task": "p2p_api.tasks.timers.process_order_timers",
             "schedule": 15.0,

@@ -88,6 +88,9 @@ class User(TimestampMixin, Base):
     is_2fa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_banned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    deposit_account_index: Mapped[int | None] = mapped_column(
+        Integer, unique=True, nullable=True
+    )
     deposit_trc20_address: Mapped[str | None] = mapped_column(
         String(64), unique=True, nullable=True
     )
