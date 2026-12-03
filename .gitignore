@@ -6,7 +6,6 @@ generated/
 
 /.next/
 /out/
-storybook-static/
 
 tsconfig.tsbuildinfo
 

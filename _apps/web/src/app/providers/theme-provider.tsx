@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-export type Theme = "dark" | "light";
+export type Theme = "dark";
 
 interface ThemeContextValue {
   theme: Theme;
@@ -11,55 +11,19 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = React.createContext<ThemeContextValue | null>(null);
-const THEME_KEY = "p2p_theme";
-const listeners = new Set<() => void>();
-
-function emitThemeChange() {
-  for (const listener of listeners) {
-    listener();
-  }
-}
-
-function subscribeTheme(listener: () => void) {
-  listeners.add(listener);
-  if (typeof window !== "undefined") {
-    window.addEventListener("storage", listener);
-  }
-  return () => {
-    listeners.delete(listener);
-    if (typeof window !== "undefined") {
-      window.removeEventListener("storage", listener);
-    }
-  };
-}
-
-function getThemeSnapshot(): Theme {
-  if (typeof window === "undefined") return "dark";
-  const stored = window.localStorage.getItem(THEME_KEY);
-  return stored === "light" ? "light" : "dark";
-}
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const theme = React.useSyncExternalStore<Theme>(subscribeTheme, getThemeSnapshot, () => "dark");
-
   React.useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
-
-  const setTheme = React.useCallback((next: Theme) => {
-    if (typeof window === "undefined") return;
-    window.localStorage.setItem(THEME_KEY, next);
-    document.documentElement.dataset.theme = next;
-    emitThemeChange();
+    document.documentElement.dataset.theme = "dark";
+    document.documentElement.classList.add("dark");
+    document.documentElement.classList.remove("light");
   }, []);
 
-  const toggleTheme = React.useCallback(() => {
-    setTheme(theme === "dark" ? "light" : "dark");
-  }, [theme, setTheme]);
+  const noop = React.useCallback(() => {}, []);
 
   const value = React.useMemo<ThemeContextValue>(
-    () => ({ theme, setTheme, toggleTheme }),
-    [theme, setTheme, toggleTheme],
+    () => ({ theme: "dark", setTheme: noop, toggleTheme: noop }),
+    [noop],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

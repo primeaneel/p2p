@@ -74,7 +74,10 @@ async def test_estimate_transfer_energy_recipient_with_usdt() -> None:
     mock_client = AsyncMock(spec=httpx.AsyncClient)
     mock_client.get = AsyncMock(return_value=mock_response)
 
-    service = TronFeeStationService(Settings(), http_client=mock_client)
+    service = TronFeeStationService(
+        Settings(tron_usdt_contract=TEST_HOT_WALLET),
+        http_client=mock_client,
+    )
     needed = await service.estimate_transfer_energy(TEST_RECIPIENT)
     assert needed == 32_000
 
@@ -90,7 +93,10 @@ async def test_estimate_transfer_energy_new_account() -> None:
     mock_client = AsyncMock(spec=httpx.AsyncClient)
     mock_client.get = AsyncMock(return_value=mock_response)
 
-    service = TronFeeStationService(Settings(), http_client=mock_client)
+    service = TronFeeStationService(
+        Settings(tron_usdt_contract=TEST_HOT_WALLET),
+        http_client=mock_client,
+    )
     needed = await service.estimate_transfer_energy(TEST_RECIPIENT)
     assert needed == 65_000
 

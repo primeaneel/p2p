@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     tron_listener_enabled: bool = False
     tron_api_url: str = "https://api.trongrid.io"
     tron_api_key: str | None = None
-    tron_usdt_contract: str = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+    tron_usdt_contract: str | None = None
     tron_poll_interval_seconds: float = 15.0
     tron_min_confirmations: int = 19
 

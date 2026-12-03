@@ -1,16 +1,14 @@
 .git
 
-node_modules/
-/build
-/dist
-/coverage
-generated/
+**/node_modules
+**/build
+**/dist
+**/coverage
 
-/.next/
-/out/
-storybook-static/
+**/.next
+**/out
 
-tsconfig.tsbuildinfo
+**/*.tsbuildinfo
 
 .venv/
 
@@ -32,6 +30,6 @@ __pycache__/
 *.tgz
 *.tar.gz
 
-.env
-.env.*
+**/.env
+**/.env.*
 !.env.example

@@ -337,18 +337,10 @@
     "transpilePackages": [
       "@p2p/ui"
     ],
+    "repoRoot": "/Users/x/Documents/Projects/p2p",
     "turbopack": {
-      "rules": {
-        "*.css": {
-          "loaders": [
-            "@tailwindcss/turbopack"
-          ],
-          "as": "*.css"
-        }
-      },
       "root": "/Users/x/Documents/Projects/p2p"
     },
-    "repoRoot": "/Users/x/Documents/Projects/p2p",
     "distDirRoot": ".next",
     "supportsImmutableAssets": false
   },

@@ -214,6 +214,10 @@ class TronDepositListener:
             else await self.get_last_processed_timestamp()
         )
 
+        contract_address = self._settings.tron_usdt_contract
+        if not contract_address:
+            return []
+
         close_client = False
         client = http_client
         if client is None:
@@ -224,7 +228,7 @@ class TronDepositListener:
             raw_events = await fetch_trc20_contract_events(
                 client,
                 base_url=self._settings.tron_api_url,
-                contract_address=self._settings.tron_usdt_contract,
+                contract_address=contract_address,
                 api_key=self._settings.tron_api_key,
                 min_timestamp=min_timestamp,
             )

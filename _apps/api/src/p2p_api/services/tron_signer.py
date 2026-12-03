@@ -125,6 +125,8 @@ class TronSignerService:
             if not data or not isinstance(data, list):
                 return ZERO_USDT
             trc20_list = data[0].get("trc20", [])
+            if not self.settings.tron_usdt_contract:
+                return ZERO_USDT
             contract = self.settings.tron_usdt_contract.strip()
             for entry in trc20_list:
                 if isinstance(entry, dict) and contract in entry:
@@ -186,6 +188,8 @@ class TronSignerService:
             return f"mock_trc20_{uuid4().hex[:24]}"
 
         amount_units = int((normalized * USDT_TRC20_UNIT).to_integral_value())
+        if not self.settings.tron_usdt_contract:
+            raise InvalidPayloadError("TRON USDT contract address is not configured")
         contract_addr = self.settings.tron_usdt_contract.strip()
 
         def _broadcast() -> str:
