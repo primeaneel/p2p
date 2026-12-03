@@ -3,38 +3,49 @@
 Инструкция для AI-агентов по разработке, миграциям, фоновым задачам и тестированию основного
 backend-сервиса (`package = "api"`, `Python >= 3.15`).
 
-**Контекст и нормативные документы:**
+**Контекст и смежные инструкции:**
 
 - Корневые правила: [../../AGENTS.md](../../AGENTS.md);
-- Финансовые инварианты и стиль: [../../docs/STYLEGUIDE.md](../../docs/STYLEGUIDE.md);
-- Конечный автомат: [../../docs/STATE_MACHINE.md](../../docs/STATE_MACHINE.md);
-- Схема БД, леджер и формулы: [../../docs/DATA_MODEL.md](../../docs/DATA_MODEL.md);
-- Контракты API: [../../docs/API_CONTRACTS.md](../../docs/API_CONTRACTS.md).
+- Автоматизация разработки агентом:
+  [../../docs/AGENT_AUTOMATION.md](../../docs/AGENT_AUTOMATION.md);
+- Доменные пакеты: [_packages/domain](../../_packages/domain/AGENTS.md),
+  [_packages/rates](../../_packages/rates/AGENTS.md),
+  [_packages/storage](../../_packages/storage/AGENTS.md),
+  [_packages/observability](../../_packages/observability/AGENTS.md).
 
 ---
 
-## 1. Структура и границы слоев
+## 1. Структура и границы слоёв (`src/p2p_api/`)
 
-- `main.py` — совместимая корневая точка входа (`p2p_api.main:app`);
-- `src/p2p_api/main.py` — фабрика `create_app()`, `lifespan` (OTel + закрытие пулов Redis и DB),
-  middleware `request_context_middleware` (`X-Trace-Id`, `bind_log_context`, `clear_log_context`),
-  обработчики `ApiError` и `RequestValidationError` (`400 INVALID_PAYLOAD`);
-- `src/p2p_api/core/config.py` — `Settings` (`pydantic-settings`, `env_prefix="P2P_"`) и
-  `get_settings()`;
-- `src/p2p_api/api/` — **только HTTP-транспорт** (`health.py`, `deps.py`, `schemas.py`, `v1/` и
-  `v1/_mappers.py`). Бизнес-логика, SQL-запросы и расчеты балансов в роутерах **запрещены**;
-- `src/p2p_api/services/` — **транзакционные бизнес-сервисы** (`orders.py`, `ledger.py`,
-  `finance_ops.py`, `trader.py`, `admin.py`, `audit.py`, `rate_provider.py`, `storage.py`,
-  `notifications.py`). Чистая математика, FSM и валидаторы делегируются в `p2p_domain`, операции с
-  S3 — в `p2p_storage`, получение котировок и Bybit WebSocket стример — в `p2p_rates`;
-- `src/p2p_api/db/` — `base.py` (`NAMING_CONVENTION`, `USDT_NUMERIC`, `RUB_NUMERIC`, `RATE_NUMERIC`,
+- `main.py` — фабрика `create_app()`, `lifespan` (OTel, `BybitRateStreamer`, startup admin, закрытие
+  пулов Redis и DB), middleware (`request_context_middleware`, RED-метрики, `CORS`), обработчики
+  `ApiError`, `RequestValidationError` (`400 INVALID_PAYLOAD`), `StarletteHTTPException` и
+  `Exception` -> единый `ErrorEnvelope` (`X-Trace-Id`);
+- `core/` — `config.py` (`Settings`, `env_prefix="P2P_"`, `get_settings()`), `metrics.py`
+  (Prometheus-счётчики и гистограммы), `rate_limit.py` (Redis rate-limiting);
+- `api/` — **только HTTP-транспорт** (`health.py`, `metrics.py`, `deps.py`, `openapi.py`,
+  `schemas/{__init__,admin,auth,common,orders,trader,user,wallet}.py`,
+  `v1/{auth,user,orders,trader,wallet,admin,webhooks,_mappers}.py`). Бизнес-логика, SQL-запросы и
+  расчёты балансов в роутерах **запрещены**;
+- `services/` — **транзакционные бизнес-сервисы**:
+  - Ордера и матчинг: `user_orders.py`, `orders.py`, `order_matching.py`, `receipts.py`,
+    `disputes.py`;
+  - Двойная запись и финансы: `ledger.py`, `finance_ops.py`, `admin.py`, `trader.py`,
+    `trader_profile.py`, `audit.py`;
+  - TRC-20 и внешние провайдеры: `hd_wallet.py`, `deposit_listener.py`, `sweeper.py`,
+    `tron_signer.py`, `tron_energy.py`, `crypto_pay.py`, `rate_provider.py`, `storage.py`,
+    `cache.py`, `notifications.py`, `alerting.py`;
+  - Чистая математика, FSM и парсинг делегируются в `p2p_domain`, операции S3 — в `p2p_storage`,
+    котировки и Bybit WebSocket — в `p2p_rates`;
+- `db/` — `base.py` (`NAMING_CONVENTION`, `USDT_NUMERIC`, `RUB_NUMERIC`, `RATE_NUMERIC`,
   `JSONB_VARIANT`, `TimestampMixin`, `utcnow`), `models.py`, `session.py`, `redis.py`
-  (`MAINTENANCE_MODE_KEY`, `is_maintenance_mode`, `redis_distributed_lock`);
-- `src/p2p_api/tasks/` — `celery_app.py` (`celery_app`, `run_async()`, `beat_schedule`),
-  `timers.py`, `maintenance.py`, `notifications.py`, legacy `webhooks.py`;
-- `src/p2p_api/codegen.py` и `generated/` (`openapi.json`, `client.py`) — генерация OpenAPI 3.1 и
-  Python `httpx`-клиента;
-- `alembic/` — асинхронный Alembic (`env.py`, `versions/0001..0003`);
+  (`MAINTENANCE_MODE_KEY`, `CIRCUIT_BREAKER_KEY`, `is_maintenance_mode`,
+  `is_circuit_breaker_active`, `redis_distributed_lock`);
+- `tasks/` — `celery_app.py` (`celery_app`, `run_async()`, `beat_schedule`), `timers.py`,
+  `maintenance.py`, `blockchain.py`, `notifications.py`, `webhooks.py`;
+- `codegen.py` и `generated/` (`openapi.json`, `client.py`) — экспорт OpenAPI 3.1 и Python
+  `httpx`-клиента `P2PApiClient`;
+- `alembic/` — асинхронные миграции (`env.py`, `versions/0001..0006`);
 - `tests/` — тесты `api/`, `services/`, `tasks/`, `test_codegen.py`, `test_factories_and_time.py`,
   `conftest.py`.
 
@@ -44,12 +55,11 @@ backend-сервиса (`package = "api"`, `Python >= 3.15`).
 
 ### 2.1. API-схемы и сериализация
 
-- В `api/schemas.py` используй `StrictDecimal` / `StrictAmountRub` (отклоняют `bool`, `float`, `int`
-  — принимают только `str` / `Decimal`), а в response-схемах форматируй `USDT`/ставки как
+- В `api/schemas/` используй `StrictDecimal` / `StrictAmountRub` (отклоняют `bool`, `float`, `int` —
+  принимают только `str` / `Decimal`), а в response-схемах форматируй `USDT`/ставки как
   `f"{val:.6f}"` и `RUB` как `f"{val:.2f}"`.
-- **Важно про FastAPI `>= 0.165`:** `ORJSONResponse` признан устаревшим в FastAPI `>= 0.165`
-  (вызывает deprecation-диагностику в `ty check`). В новом коде и при рефакторинге `main.py`
-  используй стандартную Pydantic v2 JSON-сериализацию с возвращаемым типом / `response_model`.
+- В `main.py` и новых роутах используй стандартный `JSONResponse` / Pydantic v2 сериализацию с
+  `response_model` (`ORJSONResponse` в FastAPI `>= 0.165` устарел и вызывает предупреждения).
 
 ### 2.2. Транзакции, леджер и защита от Deadlock
 
@@ -58,65 +68,52 @@ backend-сервиса (`package = "api"`, `Python >= 3.15`).
    положительные суммы строк (`amount_usdt > 0`), уникальность `idempotency_key` каждой строки
    (`f"{idempotency_key}:{idx}"`) и неотрицательность не-`external` счетов.
 2. **Канонический порядок блокировок:**
-   - Внешний распределенный лок: `redis_distributed_lock(redis_client, f"order:lock:{order_id}")`
+   - Внешний распределённый лок: `redis_distributed_lock(redis_client, f"order:lock:{order_id}")`
      (освобождение только по Lua CAS-скрипту с токеном);
    - В БД: сначала строка `Order` (`SELECT ... FOR UPDATE`), затем `Trader` / `User` (`FOR UPDATE`),
-     затем строки `Account` **строго в порядке `Account.id ASC`** (`ledger.py` уже сортирует
+     затем строки `Account` **строго в порядке `Account.id ASC`** (`ledger.py` сортирует
      `account_ids` и делает `.order_by(Account.id).with_for_update()`).
-3. В задачах `tasks/timers.py` и `tasks/maintenance.py` для пакетной обработки используй
+3. В пакетных задачах `tasks/timers.py`, `tasks/maintenance.py` и `tasks/blockchain.py` используй
    `.with_for_update(skip_locked=True)` и `utcnow()` / `_as_utc()` (SQLite в тестах возвращает naive
    `datetime`).
 
 ### 2.3. Асинхронность, внешние вызовы и аудит
 
-- Синхронные SDK (`boto3` в `services/storage.py`) всегда оборачивай в `asyncio.to_thread(...)`.
-- Для внешних HTTP-запросов (`RateProvider`, Telegram) используй `httpx.AsyncClient` с явным
-  таймаутом (`Settings.rate_provider_timeout_seconds`) и `tenacity`-ретраями при сетевых сбоях.
+- Синхронные SDK (`boto3` в `p2p_storage`, `tronpy` при необходимости) выполняй вне event loop через
+  `asyncio.to_thread(...)`.
+- Для внешних HTTP-запросов используй `httpx.AsyncClient` с явным таймаутом и `tenacity`-ретраями.
 - Фоновые уведомления (Telegram, Celery `.delay()`) отправляй **после** `await session.commit()`,
-  чтобы сбой брокера не откатывал подтвержденную финансовую операцию.
-- Все финансовые и админские действия логируй через `services/audit.py:record_audit_log(...)` (он
-  санитизирует `payload` через `p2p_observability.logging.sanitize_payload`).
+  чтобы сбой брокера не откатывал подтверждённую финансовую операцию.
+- Все финансовые и админские действия логируй через `services/audit.py:record_audit_log(...)`
+  (санитизирует `payload` через `p2p_observability.logging.sanitize_payload`).
 
 ### 2.4. Alembic и OpenAPI Codegen
 
 - При любом изменении `db/models.py` создавай миграцию в `alembic/versions/` с соблюдением
   `NAMING_CONVENTION` из `db/base.py` и сохранением append-only триггеров
   `prevent_append_only_mutation()` на `ledger_entries` и `audit_logs`.
-- При изменении роутов FastAPI или `api/schemas.py` обязательно обновляй
-  `_apps/api/generated/openapi.json` и `_apps/api/generated/client.py` через `make codegen`.
+- При изменении роутов FastAPI или `api/schemas/` обязательно запускай `make codegen` (обновляет
+  `_apps/api/generated/openapi.json`, `_apps/api/generated/client.py` и `_apps/web/generated/`).
 
 ---
 
-## 3. Текущий статус кода vs целевой MVP (`docs/`)
+## 3. Тестовая среда (`tests/conftest.py`)
 
-При работе с `_apps/api` учитывай фактическое состояние кода:
-
-- **Полноценная JWT-аутентификация (`api/v1/auth.py`):** подключена в `main.py` под префиксом
-  `/v1/auth`, поддерживает регистрацию пользователей/трейдеров, валидацию Telegram WebApp
-  `initData`, Argon2-хэширование, выпуск и обновление JWT-токенов (`HS256`) и двухфакторную проверку
-  TOTP (`RFC 6238`).
-- **Каноническая модель User / Trader / Admin:** API-маршруты полностью соответствуют контрактам
-  [docs/API_CONTRACTS.md](../../docs/API_CONTRACTS.md): `/v1/user/` (ордера, квоты, просмотр),
-  `/v1/trader/` (взятие, подтверждение, чеки, споры по просрочке), `/v1/admin/` (споры,
-  переназначения, аудит, мейнтенанс) и `/v1/wallet/` (TRC-20 депозиты и выводы).
-- **Пакетная модульность:** работа с хранилищем объектов вынесена в `_packages/storage`
-  (`p2p_storage`), стриминг котировок Bybit и кэширование в Redis — в `_packages/rates`
-  (`p2p_rates`).
-- **Тестовая среда (`tests/conftest.py`):** тесты запускаются на in-memory SQLite через
-  `_AsyncSessionAdapter` и `fakeredis` с замоканным `eval` для Lua-лока, замоканными S3 и Telegram.
-  Учитывай, что SQLite не исполняет PostgreSQL-триггеры и реальную конкурентную блокировку
-  `FOR UPDATE` — проверяй их логику внимательно и пиши тесты с `time_machine` / `freezegun` и
-  `assert_ledger_zero_sum`.
+- Тесты запускаются на in-memory SQLite через `_AsyncSessionAdapter` и `fakeredis` с замоканным
+  `eval` для Lua-лока, замоканными S3 и Telegram.
+- SQLite не исполняет PostgreSQL-триггеры и реальные блокировки `FOR UPDATE` — проверяй инварианты
+  вручную, пиши тесты с `time_machine` / `freezegun` и проверяй нулевой баланс леджера.
 
 ---
 
 ## 4. Команды проверки `_apps/api`
 
 ```sh
-# Линтинг, типы и тесты API (из корня репозитория)
+# Линтинг, форматирование, типы и тесты API (из корня репозитория)
 uv run --no-sync --all-packages ruff check _apps/api
+uv run --no-sync --all-packages ruff format --check _apps/api
 uv run --no-sync --all-packages ty check
-uv run --no-sync pytest _apps/api/tests
+uv run --no-sync --all-packages pytest _apps/api/tests
 
 # OpenAPI codegen и проверка дрейфа
 make codegen

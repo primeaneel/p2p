@@ -1,3 +1,10 @@
+/**
+ * Pure maths behind the glasscn data components: ring arcs, smooth sparkline
+ * paths, the heatmap grid, bar-list widths, gauge arcs, category segments, and
+ * the axis/stack/curve helpers behind the chart presets.
+ * No React, no DOM — tested on its own.
+ */
+
 export interface Point {
   x: number;
   y: number;

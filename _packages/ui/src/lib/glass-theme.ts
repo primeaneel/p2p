@@ -1,3 +1,11 @@
+/**
+ * glasscn's theme engine: the schema of every primitive, the presets, a palette
+ * generator, and the ways out (CSS, a shadcn registry item, inline style, a share code).
+ *
+ * Pure TypeScript with erasable syntax only — no React, no DOM — so the registry's
+ * build script, the docs site and your app all run the same code.
+ */
+
 export type Scheme = "light" | "dark";
 export type Tokens = Record<string, string>;
 export interface GlassTheme {

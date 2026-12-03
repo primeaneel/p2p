@@ -1,3 +1,4 @@
+/** Geometry comes from rendered controls so text scaling participates in allocation. */
 export type ToolbarLayoutCommand = {
   id: string;
   width: number;

@@ -1,42 +1,45 @@
-# `_apps/web` — Frontend Client Agent Guide (FSD + Next.js 16)
+# `_apps/web` — Frontend Client Agent Guide (Next.js 16 + FSD)
 
 Инструкция для AI-агентов по разработке клиентского веб-приложения P2P-платформы (`Next.js 16`,
-`React 19`, `Feature-Sliced Design`, `TanStack Query v5`, `Orval`, `i18next`, `@p2p/ui`).
+`React 19`, `TanStack Query v5`, `Orval`, `i18next`, `@p2p/ui`).
 
-**Контекст и нормативные документы:**
+**Контекст и смежные инструкции:**
 
 - Корневые правила: [../../AGENTS.md](../../AGENTS.md);
-- Дорожная карта (включая клиентский контур): [../../docs/ROADMAP.md](../../docs/ROADMAP.md);
-- Контракты API: [../../docs/API_CONTRACTS.md](../../docs/API_CONTRACTS.md);
-- Архитектура UI-кита: [../../_packages/ui/package.json](../../_packages/ui/package.json).
+- Дорожная карта Frontend MVP:
+  [../../docs/FRONTEND_MVP_ROADMAP.md](../../docs/FRONTEND_MVP_ROADMAP.md);
+- Автоматизация разработки агентом:
+  [../../docs/AGENT_AUTOMATION.md](../../docs/AGENT_AUTOMATION.md);
+- Библиотека компонентов `@p2p/ui`: [../../_packages/ui/AGENTS.md](../../_packages/ui/AGENTS.md);
+- Backend API (`OpenAPI` источник контрактов): [../api/AGENTS.md](../api/AGENTS.md).
 
 ---
 
-## 1. Архитектура Feature-Sliced Design (FSD)
+## 1. Текущее состояние и целевая архитектура
 
-Приложение организовано по методологии **FSD** в каталоге `src/`, а Next.js App Router (`app/`)
-используется исключительно как тонкий слой маршрутизации:
+На текущем этапе в `_apps/web` оставлена инфраструктурная основа без UI-компонентов (страницы
+`app/[locale]/*/page.tsx` заменены на минимальные заглушки `return null;`, Storybook удалён):
 
 - `app/` — маршруты Next.js 16 App Router (`layout.tsx`, `globals.css`, `[locale]/layout.tsx`,
-  `[locale]/*/page.tsx`). Страницы внутри `app/[locale]/` только рендерят соответствующий `View` из
-  `@/views`;
+  `[locale]/loading.tsx`, `[locale]/{auth,user,trader,wallet,admin}/page.tsx`). Страницы должны
+  оставаться тонкими обёртками, рендерящими композиции из `src/views/`;
 - `proxy.ts` — серверный Proxy (Next.js 16 замена `middleware.ts`) для определения и редиректа
   URL-локали (`/ru/*`, `/en/*`);
 - `generated/` — автогенерируемые `Orval` TanStack Query v5 хуки (`generated/endpoints/`) и
-  TypeScript-модели (`generated/model/`) на основе `../../_apps/api/generated/openapi.json` (из
-  `_apps/api/src/p2p_api/api/openapi.py`). **Не редактировать вручную!**
-- `src/app/` — инициализация приложения и глобальные провайдеры (`providers/auth-provider.tsx`,
-  `providers/i18n-provider.tsx`, `providers/query-provider.tsx`);
-- `src/views/` — композиция страниц (`home`, `auth`, `user`, `wallet`, `trader`, `admin`);
-- `src/widgets/` — самостоятельные композитные блоки интерфейса (`app-shell`);
-- `src/features/` — пользовательские сценарии и действия (`language-switcher`, формы и т.д.);
-- `src/entities/` — бизнес-сущности и их презентационные компоненты (`order/ui/order-card.tsx`);
-- `src/shared/` — переиспользуемая инфраструктура без бизнес-привязки (`api/mutator.ts`,
-  `config/i18n/`, `config/locales/{ru,en}/common.json`).
+  TypeScript-модели (`generated/model/`) на основе `../../_apps/api/generated/openapi.json` (конфиг:
+  `orval.config.ts`). **Не редактировать вручную!**
+- `src/app/providers/` — глобальные провайдеры (`AuthProvider` / `useAuth`, `I18nProvider`,
+  `QueryProvider`, `ThemeProvider` / `useTheme`), подключённые в `app/[locale]/layout.tsx`;
+- `src/shared/` — инфраструктура:
+  - `api/mutator.ts` (`API_BASE_URL`, `AXIOS_INSTANCE`, `customInstance` — автоматические
+    `Authorization`, `X-Trader-Key`, `Idempotency-Key`, auto-refresh через `/v1/auth/refresh`);
+  - `config/i18n/` (`settings.ts`, `client.ts`) и словари `src/shared/config/locales/{ru,en}/`;
+  - `lib/qr.ts` (`generateQrMatrix`), `lib/timing.ts` (`useDebouncedValue`, `useThrottledCallback`);
+- `src/test/setup.ts` и `e2e/critical-flows.spec.ts` — конфигурация Vitest и Playwright.
 
-**Правило иерархии импортов FSD (строго сверху вниз):** `app` -> `views` -> `widgets` -> `features`
--> `entities` -> `shared`. Импорт из вышестоящего слоя в нижестоящий **запрещён**. Кросс-импорты
-между слайсами одного слоя разрешены только через публичное API (`index.ts`).
+**Целевая иерархия FSD при добавлении UI (строго сверху вниз):** `app` -> `views` -> `widgets` ->
+`features` -> `entities` -> `shared`. Импорт из вышестоящего слоя в нижестоящий **запрещён**.
+Кросс-импорты между слайсами одного слоя разрешены только через публичный `index.ts`.
 
 ---
 
@@ -44,14 +47,13 @@
 
 ### 2.1. UI-Kit (`@p2p/ui` в `_packages/ui`)
 
-- Все базовые примитивы интерфейса (`Button`, `Card`, `GlassPanel`, `Dialog`, `Tabs`, `Select`,
-  `Switch`, `Table`, `Input`, `Label`, `Badge`, `Alert`, `Skeleton`, `Separator`, `Tooltip`,
-  `Avatar`) импортируются из `@p2p/ui`;
-- Визуальный язык — **Liquid Glass** (`glass-surface`, `liquid-backdrop`, `liquid-glass-react`
-  внутри `GlassPanel`);
-- Все новые UI-компоненты в `_packages/ui` должны следовать паттернам `shadcn/ui` (`cn()`, `cva`,
-  `Radix UI`) и поддерживать SSR без ошибок гидратации (используй `useSyncExternalStore` вместо
-  `setState` в `useEffect`).
+- Все базовые примитивы (`Button`, `Card`, `GlassPanel`, `Dialog`, `Tabs`, `Select`, `Switch`,
+  `Table`, `DataTable`, `Input`, `Label`, `Badge`, `Alert`, `Skeleton`, `Separator`, `Tooltip`,
+  `Avatar`, `Toaster` и др.) импортируй из `@p2p/ui`;
+- Избегай ошибок SSR-гидратации в React 19 / Next.js 16: браузерные хранилища (`localStorage`,
+  `matchMedia`) читай через `React.useSyncExternalStore` (как в
+  `src/app/providers/auth-provider.tsx`), а не через `setState` в `useEffect`;
+- Не добавляй Storybook-зависимости и файлы `*.stories.*`.
 
 ### 2.2. API-клиент и кодогенерация (`Orval` + `TanStack Query v5`)
 
@@ -59,35 +61,37 @@
   ```sh
   make codegen
   ```
-  Это синхронизирует `_apps/api/generated/openapi.json` и перегенерирует `_apps/web/generated/`.
-- Запросы к API выполняются через сгенерированные хуки `@generated/endpoints/*` и кастомный
-  Axios-мутатор `src/shared/api/mutator.ts`, который автоматически подставляет `Authorization`,
-  `X-Trader-Key` и `Idempotency-Key` (для `POST` / `PUT` / `PATCH`).
-- Все денежные суммы (`RUB`, `USDT`) и курсы передаются и отображаются как **строки** без арифметики
-  с `number`/`float`.
+  Это перегенерирует `_apps/api/generated/openapi.json` и `_apps/web/generated/`.
+- Выполняй запросы к API через сгенерированные хуки `@generated/endpoints/*` и типы
+  `@generated/model/*`;
+- Все денежные суммы (`RUB`, `USDT`) и курсы (`rate_locked`) передаются и отображаются как
+  **строки** без float-арифметики (`StrictAmountRub` / `StrictDecimal` на бэкенде).
 
 ### 2.3. Локализация (`i18next` + URL `[locale]`)
 
 - Поддерживаемые локали: `ru` (по умолчанию) и `en` (`src/shared/config/i18n/settings.ts`);
-- Переводы хранятся в `src/shared/config/locales/{ru,en}/common.json`;
-- Переключение языка происходит через URL (`/ru/...` <-> `/en/...`) компонентом `LanguageSwitcher`.
+- Переводы хранятся в `src/shared/config/locales/{ru,en}/`;
+- Все маршруты приложения живут под сегментом `[locale]`.
 
 ---
 
-## 3. Команды проверки `_apps/web` и `_packages/ui`
+## 3. Команды проверки `_apps/web`
 
 ```sh
-# Форматирование и линтинг (из корня репозитория)
-pnpm exec oxfmt --write .
-pnpm exec oxlint .
+# Проверка форматирования и линтинга (из корня репозитория)
+pnpm exec oxfmt --check _apps/web
+pnpm exec oxlint _apps/web
 
-# Проверка типов
-pnpm --filter @p2p/ui typecheck
-pnpm --filter web exec tsc --noEmit
+# Проверка типов TypeScript
+./_apps/web/node_modules/.bin/tsc -p _apps/web/tsconfig.json --noEmit
 
-# Перегенерация Orval-хуков и production-сборка Next.js
+# Unit-тесты (Vitest)
+pnpm --filter web test
+
+# Перегенерация Orval-хуков, production-сборка и E2E (Playwright)
 pnpm --filter web codegen
 pnpm --filter web build
+pnpm --filter web test:e2e
 ```
 
 <!-- BEGIN:nextjs-agent-rules -->
