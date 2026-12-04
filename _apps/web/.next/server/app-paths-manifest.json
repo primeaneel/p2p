@@ -4,6 +4,7 @@
   "/page": "app/page.js",
   "/[locale]/admin/page": "app/[locale]/admin/page.js",
   "/[locale]/auth/page": "app/[locale]/auth/page.js",
+  "/[locale]/auth/telegram/page": "app/[locale]/auth/telegram/page.js",
   "/[locale]/page": "app/[locale]/page.js",
   "/[locale]/trader/page": "app/[locale]/trader/page.js",
   "/[locale]/user/page": "app/[locale]/user/page.js",

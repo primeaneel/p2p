@@ -32,6 +32,10 @@ TAGS_METADATA: list[dict[str, str]] = [
         "name": "health",
         "description": "Service health checks and telemetry readiness probes",
     },
+    {
+        "name": "rates",
+        "description": "Reference exchange rate endpoints",
+    },
 ]
 
 SECURITY_SCHEMES: dict[str, dict[str, Any]] = {

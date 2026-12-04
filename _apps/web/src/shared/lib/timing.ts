@@ -1,17 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { useDebounceValue } from "usehooks-ts";
 
 export function useDebouncedValue<T>(value: T, delayMs = 350): T {
-  const [debounced, setDebounced] = React.useState<T>(value);
-
-  React.useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDebounced(value);
-    }, delayMs);
-    return () => window.clearTimeout(timer);
-  }, [value, delayMs]);
-
+  const [debounced] = useDebounceValue(value, delayMs);
   return debounced;
 }
 

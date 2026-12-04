@@ -1,94 +1,94 @@
 # P2P QR Payment Platform — Agent Guide (MVP)
 
-Корневая инструкция для AI-агентов по навигации, правилам разработки, автоматизации рабочего цикла и
-обязательным проверкам в монорепозитории P2P-платформы оплаты QR-кодов (СБП / НСПК) в `RUB` за
-`USDT` через сеть независимых трейдеров.
+Root guide for AI agents covering repository navigation, development rules, workflow automation, and
+mandatory checks in the monorepo for a P2P QR payment platform (SBP / NSPK) settling `RUB` for
+`USDT` through a network of independent traders.
 
-**Иерархия инструкций (сначала прочитай профильный `AGENTS.md`):**
+**Instruction hierarchy (read the target package's `AGENTS.md` first):**
 
-- [_apps/api/AGENTS.md](./_apps/api/AGENTS.md) — backend-сервис (`FastAPI`, `SQLAlchemy`, `Alembic`,
-  `Celery`, `Redis`, `OpenAPI codegen`);
-- [_apps/web/AGENTS.md](./_apps/web/AGENTS.md) — frontend-приложение (`Next.js 16`, `React 19`,
+- [_apps/api/AGENTS.md](./_apps/api/AGENTS.md) — backend service (`FastAPI`, `SQLAlchemy`,
+  `Alembic`, `Celery`, `Redis`, `OpenAPI codegen`);
+- [_apps/web/AGENTS.md](./_apps/web/AGENTS.md) — frontend application (`Next.js 16`, `React 19`,
   `Orval`, `TanStack Query v5`, `i18next`);
-- [_packages/domain/AGENTS.md](./_packages/domain/AGENTS.md) — чистое доменное ядро `p2p_domain` без
-  I/O (`Decimal`-математика, FSM, QR/PDF, криптография, TRC-20);
-- [_packages/rates/AGENTS.md](./_packages/rates/AGENTS.md) — фоновый Bybit WebSocket стример,
-  кэширование в Redis и получение котировок `p2p_rates`;
-- [_packages/storage/AGENTS.md](./_packages/storage/AGENTS.md) — асинхронное S3/MinIO хранилище
-  чеков и вложений споров `p2p_storage`;
-- [_packages/observability/AGENTS.md](./_packages/observability/AGENTS.md) — JSON-логирование с
-  редакцией секретов и OpenTelemetry (`p2p_observability`);
-- [_packages/ui/AGENTS.md](./_packages/ui/AGENTS.md) — библиотека UI-компонентов `@p2p/ui`
+- [_packages/domain/AGENTS.md](./_packages/domain/AGENTS.md) — pure domain core `p2p_domain` with
+  zero I/O (`Decimal` math, FSM, QR/PDF, cryptography, TRC-20);
+- [_packages/rates/AGENTS.md](./_packages/rates/AGENTS.md) — background Bybit WebSocket streamer,
+  Redis caching, and rate lookup (`p2p_rates`);
+- [_packages/storage/AGENTS.md](./_packages/storage/AGENTS.md) — async S3/MinIO storage for receipts
+  and dispute attachments (`p2p_storage`);
+- [_packages/observability/AGENTS.md](./_packages/observability/AGENTS.md) — JSON logging with
+  secret redaction and OpenTelemetry (`p2p_observability`);
+- [_packages/ui/AGENTS.md](./_packages/ui/AGENTS.md) — UI component library `@p2p/ui`
   (`Liquid Glass`, `Tailwind v4`, `Radix UI`).
 
-**Документация автоматизации и планирования:**
+**Automation & planning docs:**
 
-- [docs/AGENT_AUTOMATION.md](./docs/AGENT_AUTOMATION.md) — регламент автоматизации разработки
-  агентом (SDLC-цикл, маршрутизация задач, OpenAPI/Orval codegen, проверки CI и работа в
-  изолированной среде);
-- [docs/FRONTEND_MVP_ROADMAP.md](./docs/FRONTEND_MVP_ROADMAP.md) — пошаговый playbook реализации
-  Frontend MVP для сканирования QR-кода и оплаты трейдером.
+- [docs/AGENT_AUTOMATION.md](./docs/AGENT_AUTOMATION.md) — agent development automation rules (SDLC
+  loop, task routing, OpenAPI/Orval codegen, CI checks, and isolated environments);
+- [docs/FRONTEND_MVP_ROADMAP.md](./docs/FRONTEND_MVP_ROADMAP.md) — step-by-step playbook for the
+  Frontend MVP (QR scanning and trader payment flows).
 
 ---
 
-## 1. Карта репозитория
+## 1. Repository Map
 
-- `_apps/api/` — основной backend-сервис (`Python >= 3.15`, `FastAPI`, `SQLAlchemy 2.0`, `Alembic`,
+- `_apps/api/` — main backend service (`Python >= 3.15`, `FastAPI`, `SQLAlchemy 2.0`, `Alembic`,
   `Celery`, `Redis`);
-- `_apps/web/` — клиентское веб-приложение (`Next.js 16`, `React 19`, `TypeScript`, `Vitest`,
+- `_apps/web/` — client web application (`Next.js 16`, `React 19`, `TypeScript`, `Vitest`,
   `Playwright`);
-- `_packages/domain/` — переиспользуемая доменная библиотека `p2p_domain` (zero-I/O);
-- `_packages/rates/` — библиотека работы с котировками `p2p_rates` (Bybit WebSocket streamer, Redis
-  cache, `RateProvider`);
-- `_packages/storage/` — библиотека объектного хранилища `p2p_storage` (`S3ReceiptStorage`);
-- `_packages/observability/` — переиспользуемая библиотека структурных логов и OpenTelemetry
+- `_packages/domain/` — reusable domain library `p2p_domain` (zero-I/O);
+- `_packages/rates/` — exchange rate library `p2p_rates` (Bybit WebSocket streamer, Redis cache,
+  `RateProvider`);
+- `_packages/storage/` — object storage library `p2p_storage` (`S3ReceiptStorage`);
+- `_packages/observability/` — reusable structured logging and OpenTelemetry library
   `p2p_observability`;
-- `_packages/ui/` — UI-кит `@p2p/ui` (`Liquid Glass`, `Radix UI`, `Tailwind CSS v4`);
+- `_packages/ui/` — UI kit `@p2p/ui` (`Liquid Glass`, `Radix UI`, `Tailwind CSS v4`);
 - `infrastructure/` — `docker-compose.dev.yml`, `nginx/`, `mocks/`, `otel/`, `prometheus/`,
   `grafana/`, `logstash/`, `gunicorn_conf.py`;
-- `docs/` — документация автоматизации разработки агентом и roadmap реализации;
-- Корневые конфиги: `Makefile`, `pyproject.toml` (`uv` workspace
-  `members = ["_apps/*", "_packages/*"]`, `exclude = ["_apps/web", "_packages/ui"]`),
-  `pnpm-workspace.yaml` (`packages = ["_apps/*", "_packages/*"]`), `package.json` (`oxlint`,
-  `oxfmt`, `commitlint`, `husky`, `lint-staged`), `ruff.toml`, `ty.toml`, `pytest.toml`,
-  `oxfmt.config.ts`, `oxlint.config.ts`.
+- `docs/` — agent automation documentation and implementation roadmap;
+- Root configs: `Makefile`, `pyproject.toml` (`uv` workspace `members = ["_apps/*", "_packages/*"]`,
+  `exclude = ["_apps/web", "_packages/ui"]`), `pnpm-workspace.yaml`
+  (`packages = ["_apps/*", "_packages/*"]`), `package.json` (`oxlint`, `oxfmt`, `commitlint`,
+  `husky`, `lint-staged`), `ruff.toml`, `ty.toml`, `pytest.toml`, `oxfmt.config.ts`,
+  `oxlint.config.ts`.
 
 ---
 
-## 2. Критические инварианты (Zero-Tolerance Rules)
+## 2. Critical Invariants (Zero-Tolerance Rules)
 
-1. **Денежная математика и JSON:** только `decimal.Decimal` из `str` (`USDT` — 6 знаков, `RUB` — 2
-   знака, `ROUND_HALF_UP`). Никаких `float`/`number` в финансовых полях API и расчётах.
-2. **Double-Entry Ledger:** изменения баланса `Account` допускаются **только** через
-   `services/ledger.py:post_transaction(...)` со сбалансированной проводкой
-   (`SUM(DEBIT) == SUM(CREDIT)`, строки `> 0`, уникальные `idempotency_key`).
-3. **Канонический порядок блокировок:** Redis `order:lock:{order_id}` -> `orders` (`FOR UPDATE`) ->
-   `users` / `traders` (`FOR UPDATE`) -> `accounts` (`ORDER BY id ASC FOR UPDATE`).
-4. **FSM и безопасность:** переходы ордеров валидируются через `p2p_domain.state_machine`,
-   уникальность QR обеспечивается по `SHA-256` (`409 QR_DUPLICATE`), секреты/токены/пароли/коды 2FA
-   никогда не попадают в логи (`p2p_observability.logging.sanitize_payload`).
-5. **Разделение слоёв:** бизнес-логика без I/O — в `_packages/domain`, I/O-адаптеры — в
-   `_packages/*` или `_apps/api/services/`, HTTP-транспорт — в `_apps/api/api/`, UI-примитивы — в
+1. **Monetary math & JSON:** only `decimal.Decimal` from `str` (`USDT` — 6 decimal places, `RUB` — 2
+   decimal places, `ROUND_HALF_UP`). Never use `float`/`number` in financial API fields or
+   calculations.
+2. **Double-Entry Ledger:** `Account` balance mutations are allowed **only** through
+   `services/ledger.py:post_transaction(...)` with a balanced entry (`SUM(DEBIT) == SUM(CREDIT)`,
+   positive line amounts `> 0`, unique `idempotency_key`).
+3. **Canonical lock order:** Redis `order:lock:{order_id}` -> `orders` (`FOR UPDATE`) -> `users` /
+   `traders` (`FOR UPDATE`) -> `accounts` (`ORDER BY id ASC FOR UPDATE`).
+4. **FSM & security:** order transitions are validated via `p2p_domain.state_machine`, QR uniqueness
+   is enforced via `SHA-256` (`409 QR_DUPLICATE`), and secrets/tokens/passwords/2FA codes must never
+   appear in logs (`p2p_observability.logging.sanitize_payload`).
+5. **Layer separation:** zero-I/O business logic belongs in `_packages/domain`, I/O adapters in
+   `_packages/*` or `_apps/api/services/`, HTTP transport in `_apps/api/api/`, and UI primitives in
    `_packages/ui`.
 
 ---
 
-## 3. Порядок работы агента
+## 3. Agent Workflow
 
-1. Прочитай локальный `AGENTS.md` для целевого каталога в `_apps/*` или `_packages/*`.
-2. Для сквозных и автоматизируемых сценариев сверься с
-   [docs/AGENT_AUTOMATION.md](./docs/AGENT_AUTOMATION.md) (и
-   [docs/FRONTEND_MVP_ROADMAP.md](./docs/FRONTEND_MVP_ROADMAP.md) при работе над UI).
-3. При изменении API-роутов или схем Pydantic обязательно синхронизируй OpenAPI, Python-клиент и
-   Orval-хуки через `make codegen` и проверь дрейф флагом `--check`.
-4. При изменении ORM-моделей создай миграцию Alembic и проверь единственный `head`.
-5. Перед ответом пользователю прогони проверки для затронутых пакетов и отформатируй изменения.
+1. Read the local `AGENTS.md` for the target directory under `_apps/*` or `_packages/*`.
+2. For end-to-end and automated scenarios, check
+   [docs/AGENT_AUTOMATION.md](./docs/AGENT_AUTOMATION.md) (and
+   [docs/FRONTEND_MVP_ROADMAP.md](./docs/FRONTEND_MVP_ROADMAP.md) when working on UI).
+3. Whenever API routes or Pydantic schemas change, sync OpenAPI, the Python client, and Orval hooks
+   via `make codegen` and verify zero drift with `--check`.
+4. Whenever ORM models change, create an Alembic migration and verify a single `head`.
+5. Before replying to the user, run checks for affected packages and format your changes.
 
 ---
 
-## 4. Команды проверки и правила коммитов
+## 4. Verification Commands & Commit Rules
 
-Основные команды определены в [Makefile](./Makefile) и выполняются в CI
+Core commands are defined in [Makefile](./Makefile) and run in CI
 ([.github/workflows/ci.yml](./.github/workflows/ci.yml)):
 
 ```sh
@@ -99,21 +99,21 @@ make test       # uv run --all-packages pytest
 make codegen    # uv run --no-sync python -m p2p_api.codegen && pnpm --filter web codegen
 ```
 
-Проверка консистентности миграций Alembic (как в CI):
+Alembic migration consistency check (same as CI):
 
 ```sh
 cd _apps/api && uv run --no-sync alembic heads && uv run --no-sync alembic branches
 ```
 
 > [!NOTE]
-> **Офлайн / изолированная среда:** используй `uv run --no-sync --all-packages ...` для `ruff`,
-> `ty`, `pytest`. Для Node/TS-пакетов при недоступности внешнего pnpm-store запускай бинари напрямую
-> (например, `./_apps/web/node_modules/.bin/tsc -p _apps/web/tsconfig.json --noEmit`) либо проверяй
-> точечные каталоги (`pnpm exec oxfmt --check _apps/web`, `pnpm exec oxlint _apps/web`). `oxfmt`
-> форматирует в том числе `*.md` (`printWidth = 100`, `proseWrap = "always"`).
+> **Offline / isolated environments:** use `uv run --no-sync --all-packages ...` for `ruff`, `ty`,
+> and `pytest`. For Node/TS packages when the external pnpm store is unavailable, run binaries
+> directly (for example, `./_apps/web/node_modules/.bin/tsc -p _apps/web/tsconfig.json --noEmit`) or
+> target specific directories (`pnpm exec oxfmt --check _apps/web`, `pnpm exec oxlint _apps/web`).
+> `oxfmt` also formats `*.md` files (`printWidth = 100`, `proseWrap = "always"`).
 
-**Правила коммитов ([commitlint.config.ts](./commitlint.config.ts)):**
+**Commit rules ([commitlint.config.ts](./commitlint.config.ts)):**
 
 - Conventional Commits: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `revert`;
-- Непустые `type` и `subject`, максимальная длина заголовка — `100` символов.
+- Non-empty `type` and `subject`, maximum header length — `100` characters.

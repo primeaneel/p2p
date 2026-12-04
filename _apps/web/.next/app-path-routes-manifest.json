@@ -4,6 +4,7 @@
   "/page": "/",
   "/[locale]/admin/page": "/[locale]/admin",
   "/[locale]/auth/page": "/[locale]/auth",
+  "/[locale]/auth/telegram/page": "/[locale]/auth/telegram",
   "/[locale]/page": "/[locale]",
   "/[locale]/trader/page": "/[locale]/trader",
   "/[locale]/user/page": "/[locale]/user",

@@ -43,6 +43,7 @@ let refreshPromise: Promise<string> | null = null;
 function notifyAuthChanged() {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+    window.dispatchEvent(new CustomEvent("local-storage"));
   }
 }
 

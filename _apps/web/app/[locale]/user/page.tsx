@@ -1,3 +1,10 @@
+import { AuthGuard } from "@/features/auth-guard";
+import { UserView } from "@/views";
+
 export default function UserPage() {
-  return null;
+  return (
+    <AuthGuard>
+      <UserView />
+    </AuthGuard>
+  );
 }

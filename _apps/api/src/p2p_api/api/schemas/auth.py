@@ -59,3 +59,9 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     expires_in: int
     user: UserResponse | None = None
+
+
+class TelegramConfigResponse(BaseModel):
+    """Public Telegram OAuth configuration (numeric bot ID only, never exposing secret token)."""
+
+    bot_id: str | None = None

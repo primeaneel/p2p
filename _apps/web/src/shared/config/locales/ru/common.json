@@ -76,7 +76,8 @@
     "telegramWebAppBtn": "Войти через Telegram WebApp",
     "telegramWebAppUnavailable": "Telegram WebApp initData не обнаружен в этом браузере.",
     "telegramOAuthLabel": "Telegram Login Widget (OAuth)",
-    "telegramBotUnconfigured": "Задайте NEXT_PUBLIC_TELEGRAM_BOT_USERNAME для включения виджета Telegram OAuth."
+    "telegramBotUnconfigured": "Задайте NEXT_PUBLIC_TELEGRAM_BOT_USERNAME для включения виджета Telegram OAuth.",
+    "telegramWidgetLoadError": "Не удалось загрузить виджет Telegram (https://telegram.org/js/telegram-widget.js). Проверьте доступность telegram.org и отключите блокировщик рекламы/трекеров."
   },
   "user": {
     "title": "Заявки пользователя",
@@ -234,5 +235,13 @@
   },
   "notifications": {
     "orderUpdated": "Статус ордера обновлён"
+  },
+  "rate": {
+    "pair": "USDT/RUB",
+    "title": "Курс USDT/RUB",
+    "subtitle": "Текущий рыночный ориентир с автообновлением.",
+    "unavailable": "Курс временно недоступен",
+    "updatedAt": "Обновлён {{time}}",
+    "loading": "Загрузка курса..."
   }
 }

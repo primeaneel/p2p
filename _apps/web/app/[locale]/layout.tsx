@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { AuthProvider, I18nProvider, QueryProvider, ThemeProvider } from "@/app/providers";
 import { isValidLocale, SUPPORTED_LOCALES } from "@/shared/config/i18n/settings";
+import { AppShell } from "@/widgets/app-shell";
 
 export function generateStaticParams() {
   return SUPPORTED_LOCALES.map((locale) => ({ locale }));
@@ -27,7 +28,9 @@ export default async function LocaleLayout({
       <GlassEffects />
       <I18nProvider locale={locale}>
         <QueryProvider>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            <AppShell locale={locale}>{children}</AppShell>
+          </AuthProvider>
         </QueryProvider>
       </I18nProvider>
     </ThemeProvider>

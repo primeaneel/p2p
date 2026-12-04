@@ -1,3 +1,10 @@
+import { AuthGuard } from "@/features/auth-guard";
+import { AdminView } from "@/views";
+
 export default function AdminPage() {
-  return null;
+  return (
+    <AuthGuard>
+      <AdminView />
+    </AuthGuard>
+  );
 }

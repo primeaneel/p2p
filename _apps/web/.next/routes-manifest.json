@@ -47,6 +47,14 @@
       "namedRegex": "^/(?<nxtPlocale>[^/]+?)/auth(?:/)?$"
     },
     {
+      "page": "/[locale]/auth/telegram",
+      "regex": "^/([^/]+?)/auth/telegram(?:/)?$",
+      "routeKeys": {
+        "nxtPlocale": "nxtPlocale"
+      },
+      "namedRegex": "^/(?<nxtPlocale>[^/]+?)/auth/telegram(?:/)?$"
+    },
+    {
       "page": "/[locale]/trader",
       "regex": "^/([^/]+?)/trader(?:/)?$",
       "routeKeys": {

@@ -442,7 +442,7 @@ export {
 } from "./components/glass/tabs";
 export { Textarea } from "./components/glass/textarea";
 export { DARK_SCHEME, ThemeScope, themeScopeCss } from "./components/glass/theme-scope";
-export { Toaster } from "./components/glass/toaster";
+export { Toaster, toast } from "./components/glass/toaster";
 export { ToggleGroup, ToggleGroupItem } from "./components/glass/toggle-group";
 export { Toggle, toggleVariants } from "./components/glass/toggle";
 export {

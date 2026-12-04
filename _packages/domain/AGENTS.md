@@ -1,77 +1,78 @@
 # `_packages/domain` — Pure Domain Core Agent Guide (`p2p_domain`)
 
-Инструкция для AI-агентов по разработке чистого доменного ядра (`package = "p2p-domain"`,
-`Python >= 3.15`). Пакет **не имеет сетевого, файлового и БД I/O** и используется как единый
-источник бизнес-логики для `_apps/api` и `_packages/rates`.
+Guide for AI agents developing the pure domain core (`package = "p2p-domain"`, `Python >= 3.15`).
+This package has **no network, file, or database I/O** and serves as the single source of business
+logic for `_apps/api` and `_packages/rates`.
 
-**Контекст:**
+**Context:**
 
-- Корневые правила: [../../AGENTS.md](../../AGENTS.md);
-- Автоматизация разработки агентом:
-  [../../docs/AGENT_AUTOMATION.md](../../docs/AGENT_AUTOMATION.md).
+- Root rules: [../../AGENTS.md](../../AGENTS.md);
+- Agent development automation: [../../docs/AGENT_AUTOMATION.md](../../docs/AGENT_AUTOMATION.md).
 
 ---
 
-## 1. Карта модулей (`src/p2p_domain/`)
+## 1. Module Map (`src/p2p_domain/`)
 
-- `__init__.py` — публичный экспорт пакета (`__all__`);
-- `enums.py` — канонические `StrEnum`: `AccountType`, `OwnerType`, `UserRole`, `LedgerDirection`,
+- `__init__.py` — public package exports (`__all__`);
+- `enums.py` — canonical `StrEnum`s: `AccountType`, `OwnerType`, `UserRole`, `LedgerDirection`,
   `LedgerReferenceType`, `OrderStatus` (`created`, `processing`, `awaiting_receipt`, `on_hold`,
   `paid`, `expired`, `canceled`, `dispute`), `ReceiptVerificationStatus`, `DisputeVerdict`
   (`Resolved_Paid`, `Resolved_Failed`, `Resolved_Penalty`), `WithdrawalStatus`;
-- `exceptions.py` — доменные исключения на базе `ApiError(status_code, code, message)`:
+- `exceptions.py` — domain exceptions based on `ApiError(status_code, code, message)`:
   `InvalidPayloadError`, `UnauthorizedError`, `ForbiddenError`, `ResourceNotFoundError` /
   `NotFoundError`, `OrderNotFoundError`, `QrDuplicateError`, `IdempotencyConflictError`,
   `InvalidOrderStateError`, `InsufficientBalanceError`, `QrInvalidFormatError`,
-  `QrAmountMismatchError`, `QrTtlTooLowError`, `MaintenanceModeError`, `FeeStationError` и др.;
-- `finance.py` — точная `Decimal`-математика (`USDT_QUANT = Decimal("0.000001")`,
+  `QrAmountMismatchError`, `QrTtlTooLowError`, `MaintenanceModeError`, `FeeStationError`, etc.;
+- `finance.py` — exact `Decimal` math (`USDT_QUANT = Decimal("0.000001")`,
   `RUB_QUANT = Decimal("0.01")`, `ROUND_HALF_UP`), `quantize_usdt()`, `quantize_rub()`,
-  `OrderFinancials`, `RecalculatedSettlement`, `calculate_order_amounts()`, расчёты пересчёта при
-  просрочке и комиссиях;
-- `state_machine.py` — `ALLOWED_TRANSITIONS` и `assert_transition_allowed(current, target)` для
-  конечного автомата ордера;
-- `qr.py` — парсер и валидатор QR-платежей НСПК СБП (`https://qr.nspk.ru/...`) и ГОСТ Р 56042-2014
-  (`ST00011|` / `ST00012|`), `ParsedQr`, `parse_and_validate_qr()`, `decode_qr_image_bytes()`,
-  `generate_qr_png_bytes()`;
-- `pdf_receipt.py` — автоверификация PDF-чеков через `pypdf`: `WHITELISTED_GENERATORS`,
+  `OrderFinancials`, `RecalculatedSettlement`, `calculate_order_amounts()`, recalculation helpers
+  for expiration and fees;
+- `state_machine.py` — `ALLOWED_TRANSITIONS` and `assert_transition_allowed(current, target)` for
+  the order finite-state machine;
+- `qr.py` — parser and validator for NSPK SBP QR codes (`https://qr.nspk.ru/...`) and GOST R
+  56042-2014 (`ST00011|` / `ST00012|`), `ParsedQr`, `parse_and_validate_qr()`,
+  `decode_qr_image_bytes()`, `generate_qr_png_bytes()`;
+- `pdf_receipt.py` — automated PDF receipt verification via `pypdf`: `WHITELISTED_GENERATORS`,
   `BLACKLISTED_EDITORS`, `ReceiptVerificationResult`, `compute_receipt_content_hash()`,
   `verify_pdf_receipt()`;
-- `security.py` — криптография и аутентификация: Argon2-хэши паролей (`pwdlib`), JWT (`pyjwt`), TOTP
-  RFC 6238 (`pyotp`), симметричное шифрование (`cryptography`), HMAC-SHA256 подписи, валидация
-  Telegram WebApp `initData` и Telegram Login Widget OAuth;
-- `blockchain.py` — Tron / USDT TRC-20 примитивы (`tronpy`): BIP-39 / BIP-44 деривация адресов и
-  ключей (`m/44'/195'/...`), валидация адресов (`is_valid_trc20_address`, `normalize_tron_address`),
-  разбор событий перевода `parse_trc20_transfer_event()`, оценка Energy (`32_000` / `65_000`) и
-  расчёт экономии Fee Station (`calculate_energy_savings()`);
-- `crypto_pay.py` — доменные модели и проверка подписи Telegram Crypto Pay (`@send` / `@CryptoBot`):
-  `CryptoPayInvoice`, `CryptoPayTransfer`, `compute_crypto_pay_signature()`,
+- `security.py` — cryptography and authentication: Argon2 password hashing (`pwdlib`), JWT
+  (`pyjwt`), TOTP RFC 6238 (`pyotp`), symmetric encryption (`cryptography`), HMAC-SHA256 signatures,
+  Telegram WebApp `initData` and Telegram Login Widget OAuth validation;
+- `blockchain.py` — Tron / USDT TRC-20 primitives (`tronpy`): BIP-39 / BIP-44 address and key
+  derivation (`m/44'/195'/...`), address validation (`is_valid_trc20_address`,
+  `normalize_tron_address`), transfer event parsing `parse_trc20_transfer_event()`, Energy
+  estimation (`32_000` / `65_000`), and Fee Station savings calculation
+  (`calculate_energy_savings()`);
+- `crypto_pay.py` — domain models and signature verification for Telegram Crypto Pay (`@send` /
+  `@CryptoBot`): `CryptoPayInvoice`, `CryptoPayTransfer`, `compute_crypto_pay_signature()`,
   `verify_crypto_pay_signature()`.
 
 ---
 
-## 2. Критические правила для `p2p_domain`
+## 2. Critical Rules for `p2p_domain`
 
-1. **Строгий Zero-I/O:** в `_packages/domain` запрещены импорты `sqlalchemy`, `redis`, `httpx`,
-   `boto3`, `celery`, `fastapi`, сетевые вызовы, обращение к переменным окружения и файловой
-   системе. Все внешние данные передаются аргументами функций (bytes, `str`, `Decimal`, `datetime`).
-2. **Финансовая точность:**
-   - Никакого `float` в денежных расчётах — только `Decimal` из `str`/`Decimal`;
-   - Все суммы в `USDT` и курсы округляются до 6 знаков (`quantize_usdt`), в `RUB` — до 2 знаков
-     (`quantize_rub`) через `ROUND_HALF_UP`.
-3. **FSM и исключения:** новые статусы, переходы и ошибки добавляются сначала в `enums.py`,
-   `state_machine.py` и `exceptions.py`, и только затем используются в `_apps/api`.
-4. **Контракт времени:** функции, зависящие от текущего времени (проверка TTL QR, Telegram
-   `auth_date`, `verify_pdf_receipt`), должны принимать `now: datetime | None = None` (UTC) для
-   детерминированного тестирования.
-5. **Публичный экспорт:** при добавлении символов в модули обновляй `src/p2p_domain/__init__.py`
-   (`__all__`) при необходимости их использования за пределами домена.
+1. **Strict Zero-I/O:** imports of `sqlalchemy`, `redis`, `httpx`, `boto3`, `celery`, or `fastapi`,
+   as well as network calls, environment variable access, and filesystem access are **forbidden** in
+   `_packages/domain`. Pass all external inputs as function arguments (`bytes`, `str`, `Decimal`,
+   `datetime`).
+2. **Financial precision:**
+   - Never use `float` in monetary calculations — only `Decimal` from `str`/`Decimal`;
+   - All `USDT` amounts and rates are rounded to 6 decimal places (`quantize_usdt`), and `RUB`
+     amounts to 2 decimal places (`quantize_rub`), using `ROUND_HALF_UP`.
+3. **FSM & exceptions:** add new statuses, transitions, and exceptions to `enums.py`,
+   `state_machine.py`, and `exceptions.py` first before referencing them in `_apps/api`.
+4. **Time contract:** functions that depend on the current time (QR TTL checks, Telegram
+   `auth_date`, `verify_pdf_receipt`) must accept `now: datetime | None = None` (UTC) for
+   deterministic testing.
+5. **Public exports:** when adding symbols to modules, update `src/p2p_domain/__init__.py`
+   (`__all__`) if they are needed outside the domain package.
 
 ---
 
-## 3. Команды проверки `_packages/domain`
+## 3. Verification Commands for `_packages/domain`
 
 ```sh
-# Линтинг, форматирование, типы и модульные тесты (из корня репозитория)
+# Linting, formatting, typecheck, and unit tests (from repo root)
 uv run --no-sync --all-packages ruff check _packages/domain
 uv run --no-sync --all-packages ruff format --check _packages/domain
 uv run --no-sync --all-packages ty check

@@ -76,7 +76,8 @@
     "telegramWebAppBtn": "Sign in with Telegram WebApp",
     "telegramWebAppUnavailable": "Telegram WebApp initData is not detected in this browser.",
     "telegramOAuthLabel": "Telegram Login Widget (OAuth)",
-    "telegramBotUnconfigured": "Set NEXT_PUBLIC_TELEGRAM_BOT_USERNAME to enable the Telegram Login Widget."
+    "telegramBotUnconfigured": "Set NEXT_PUBLIC_TELEGRAM_BOT_USERNAME to enable the Telegram Login Widget.",
+    "telegramWidgetLoadError": "Failed to load Telegram widget (https://telegram.org/js/telegram-widget.js). Check network access to telegram.org and disable ad/tracker blockers."
   },
   "user": {
     "title": "User Orders",
@@ -234,5 +235,13 @@
   },
   "notifications": {
     "orderUpdated": "Order status updated"
+  },
+  "rate": {
+    "pair": "USDT/RUB",
+    "title": "USDT/RUB Rate",
+    "subtitle": "Live reference exchange rate with auto-refresh.",
+    "unavailable": "Rate temporarily unavailable",
+    "updatedAt": "Updated {{time}}",
+    "loading": "Loading rate..."
   }
 }

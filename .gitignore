@@ -1,11 +1,11 @@
 node_modules/
-/build
-/dist
-/coverage
+build/
+dist/
+coverage/
 generated/
 
-/.next/
-/out/
+.next/
+out/
 
 tsconfig.tsbuildinfo
 
@@ -18,7 +18,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .ty_cache/
-.coverage
+.coverage/
 
 .idea/
 .vscode/

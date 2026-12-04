@@ -1,49 +1,50 @@
 # `_packages/observability` — Logging & OpenTelemetry Agent Guide (`p2p_observability`)
 
-Инструкция для AI-агентов по работе со структурным JSON-логированием, маскированием секретов и
-OpenTelemetry (`package = "p2p-observability"`, `Python >= 3.15`).
+Guide for AI agents working with structured JSON logging, secret redaction, and OpenTelemetry
+(`package = "p2p-observability"`, `Python >= 3.15`).
 
-**Контекст:**
+**Context:**
 
-- Корневые правила: [../../AGENTS.md](../../AGENTS.md);
-- Автоматизация разработки агентом:
-  [../../docs/AGENT_AUTOMATION.md](../../docs/AGENT_AUTOMATION.md).
+- Root rules: [../../AGENTS.md](../../AGENTS.md);
+- Agent development automation: [../../docs/AGENT_AUTOMATION.md](../../docs/AGENT_AUTOMATION.md).
 
 ---
 
-## 1. Карта модулей (`src/p2p_observability/`)
+## 1. Module Map (`src/p2p_observability/`)
 
-- `logging.py` — `ContextVar`-переменные (`trace_id_var`, `order_id_var`, `merchant_id_var`,
+- `logging.py` — `ContextVar` variables (`trace_id_var`, `order_id_var`, `merchant_id_var`,
   `trader_id_var`, `user_id_var`, `role_var`, `client_ip_var`, `user_agent_var`),
   `bind_log_context()`, `clear_log_context()`, `get_current_trace_id()`, `sanitize_payload()`,
   `SENSITIVE_KEYS`, `JsonFormatter`, `configure_logging()`;
-- `telemetry.py` — глобальная настройка OTLP gRPC экспортеров (`TracerProvider`, `MeterProvider`,
-  `LoggerProvider`) через `configure_telemetry(...)` и инструментирование:
+- `telemetry.py` — global setup of OTLP gRPC exporters (`TracerProvider`, `MeterProvider`,
+  `LoggerProvider`) via `configure_telemetry(...)` and instrumentation helpers:
   - `instrument_fastapi_and_db(app, engine)` (`FastAPI` + `SQLAlchemy` async engine);
   - `instrument_celery()` (`Celery`);
-  - встроенное инструментирование `HTTPXClientInstrumentor` и `RedisInstrumentor`;
-- `tests/test_logging_and_redaction.py` — тесты JSON-формата, контекста и редакции секретов.
+  - built-in `HTTPXClientInstrumentor` and `RedisInstrumentor` instrumentation;
+- `tests/test_logging_and_redaction.py` — tests for JSON formatting, context binding, and secret
+  redaction.
 
 ---
 
-## 2. Критические правила для `p2p_observability`
+## 2. Critical Rules for `p2p_observability`
 
-1. **Zero-Tolerance на утечку секретов:**
-   - Все логи, audit-события и диагностические payload проходят через `sanitize_payload(...)`;
-   - Ключи из `SENSITIVE_KEYS` и подстроки `secret`, `password`, `private_key`, `card`, `token`
-     автоматически заменяются на `"[REDACTED]"`. При появлении новых чувствительных полей (например,
-     seed-фразы, TOTP-коды, webhook-токены) обязательно расширяй `SENSITIVE_KEYS` / список маркеров
-     и добавляй тест в `tests/test_logging_and_redaction.py`.
-2. **Очистка `ContextVar`:** вызывающий код (HTTP middleware в `p2p_api/main.py` и Celery-задачи)
-   обязан вызывать `clear_log_context()` в блоке `finally`, чтобы контекст запроса/задачи не
-   протекал между корутинами.
-3. **Деградация телеметрии:** инициализация OTel не должна приводить к падению приложения при
-   недоступном OTLP-коллекторе (`otel_enabled=False` в тестах и локальной отладке без коллектора).
-4. **Изоляция от `_apps/api`:** импорты из `p2p_api` и `p2p_domain` не требуются и запрещены.
+1. **Zero-Tolerance for secret leaks:**
+   - All logs, audit events, and diagnostic payloads pass through `sanitize_payload(...)`;
+   - Keys in `SENSITIVE_KEYS` and substrings matching `secret`, `password`, `private_key`, `card`,
+     or `token` are automatically replaced with `"[REDACTED]"`. Whenever new sensitive fields are
+     introduced (e.g., seed phrases, TOTP codes, webhook tokens), expand `SENSITIVE_KEYS` / marker
+     patterns and add a test in `tests/test_logging_and_redaction.py`.
+2. **`ContextVar` cleanup:** callers (HTTP middleware in `p2p_api/main.py` and Celery tasks) must
+   call `clear_log_context()` inside a `finally` block so request/task context never leaks across
+   coroutines.
+3. **Telemetry degradation:** OTel initialization must never crash the application when the OTLP
+   collector is unreachable (`otel_enabled=False` in tests and local debugging without a collector).
+4. **Isolation from `_apps/api`:** imports from `p2p_api` and `p2p_domain` are unnecessary and
+   forbidden.
 
 ---
 
-## 3. Команды проверки `_packages/observability`
+## 3. Verification Commands for `_packages/observability`
 
 ```sh
 uv run --no-sync --all-packages ruff check _packages/observability

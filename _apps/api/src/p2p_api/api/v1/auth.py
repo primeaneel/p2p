@@ -23,6 +23,7 @@ from p2p_api.api.deps import AuthUserDep, DbSessionDep, SettingsDep
 from p2p_api.api.schemas import (
     AuthLoginRequest,
     AuthRegisterRequest,
+    TelegramConfigResponse,
     TelegramOAuthRequest,
     TokenRequest,
     TokenResponse,
@@ -169,6 +170,23 @@ async def login_user(
         raise UnauthorizedError("Invalid password")
 
     return await _issue_tokens(str(user.id), user.role, settings=settings, user=user)
+
+
+@router.get(
+    "/telegram/config",
+    response_model=TelegramConfigResponse,
+)
+async def get_telegram_config(
+    settings: SettingsDep,
+) -> TelegramConfigResponse:
+    """Return public numeric Telegram bot ID for OAuth redirect flow."""
+    token = (settings.telegram_bot_token or "").strip()
+    bot_id: str | None = None
+    if ":" in token:
+        prefix = token.split(":", 1)[0].strip()
+        if prefix.isdigit():
+            bot_id = prefix
+    return TelegramConfigResponse(bot_id=bot_id)
 
 
 @router.post(

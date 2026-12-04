@@ -29,6 +29,7 @@ from p2p_api.api.schemas.admin import (
 from p2p_api.api.schemas.auth import (
     AuthLoginRequest,
     AuthRegisterRequest,
+    TelegramConfigResponse,
     TelegramOAuthRequest,
     TokenRequest,
     TokenResponse,
@@ -53,6 +54,7 @@ from p2p_api.api.schemas.orders import (
     ParseQrResponse,
     WebhookDeliveryResponse,
 )
+from p2p_api.api.schemas.rates import UsdtRubRateResponse
 from p2p_api.api.schemas.trader import (
     ReceiptDetailResponse,
     ReceiptSubmitResponse,
@@ -113,6 +115,7 @@ __all__ = [
     "StrictDecimal",
     "AuthLoginRequest",
     "AuthRegisterRequest",
+    "TelegramConfigResponse",
     "TelegramOAuthRequest",
     "TokenRequest",
     "TokenResponse",
@@ -126,6 +129,7 @@ __all__ = [
     "OrderStatusResponse",
     "ParseQrRequest",
     "ParseQrResponse",
+    "UsdtRubRateResponse",
     "WebhookDeliveryResponse",
     "CreateUserOrderRequest",
     "DisputeMessageCreateRequest",

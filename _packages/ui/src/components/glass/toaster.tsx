@@ -1,32 +1,38 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon } from "lucide-react"
+import {
+  CircleCheckIcon,
+  InfoIcon,
+  Loader2Icon,
+  OctagonXIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import * as React from "react";
+import { Toaster as Sonner, toast, type ToasterProps } from "sonner";
 
 /** Follows the `.dark` / `.light` class on <html> (next-themes, shadcn); with neither, the system setting. */
 function subscribeScheme(onChange: () => void) {
-  const observer = new MutationObserver(onChange)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
-  return () => observer.disconnect()
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
 }
 function documentScheme(): NonNullable<ToasterProps["theme"]> {
-  const classes = document.documentElement.classList
-  return classes.contains("dark") ? "dark" : classes.contains("light") ? "light" : "system"
+  const classes = document.documentElement.classList;
+  return classes.contains("dark") ? "dark" : classes.contains("light") ? "light" : "system";
 }
 
 // Phones: toasts drop from the top centre, clear of the thumb and the Dock (Apple's banners).
-const narrowQuery = "(max-width: 600px)"
+const narrowQuery = "(max-width: 600px)";
 function subscribeNarrow(onChange: () => void) {
-  const mq = window.matchMedia(narrowQuery)
-  mq.addEventListener("change", onChange)
-  return () => mq.removeEventListener("change", onChange)
+  const mq = window.matchMedia(narrowQuery);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
 }
-const isNarrow = () => window.matchMedia(narrowQuery).matches
+const isNarrow = () => window.matchMedia(narrowQuery).matches;
 
 // Sonner's own button styles sit on attribute selectors, so these win with `!`.
 const button =
-  "h-control-xs! rounded-button! px-pad-xs! text-xs! font-medium! transition-[background-color,filter]! duration-(--glass-duration)! ease-glass! glass-focus! focus-visible:shadow-none!"
+  "h-control-xs! rounded-button! px-pad-xs! text-xs! font-medium! transition-[background-color,filter]! duration-(--glass-duration)! ease-glass! glass-focus! focus-visible:shadow-none!";
 
 /**
  * Sonner, dressed in liquid glass (the control layer): frosted toasts with accent icons,
@@ -39,15 +45,25 @@ const button =
  * (`--toolbar-inset-top`). Pass `offset` / `mobileOffset` to place them yourself.
  */
 function Toaster({ theme, position, ...props }: ToasterProps) {
-  const scheme = React.useSyncExternalStore(subscribeScheme, documentScheme, () => "system" as const)
-  const narrow = React.useSyncExternalStore(subscribeNarrow, isNarrow, () => false)
+  const scheme = React.useSyncExternalStore(
+    subscribeScheme,
+    documentScheme,
+    () => "system" as const,
+  );
+  const narrow = React.useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
   return (
     <Sonner
       className="toaster group"
       theme={theme ?? scheme}
       position={position ?? (narrow ? "top-center" : "bottom-right")}
-      offset={{ bottom: "calc(var(--dock-inset, 12px) + 12px)", top: "calc(var(--toolbar-inset-top, 12px) + 12px)" }}
-      mobileOffset={{ bottom: "calc(var(--dock-inset, 4px) + 12px)", top: "calc(var(--toolbar-inset-top, max(4px, env(safe-area-inset-top))) + 12px)" }}
+      offset={{
+        bottom: "calc(var(--dock-inset, 12px) + 12px)",
+        top: "calc(var(--toolbar-inset-top, 12px) + 12px)",
+      }}
+      mobileOffset={{
+        bottom: "calc(var(--dock-inset, 4px) + 12px)",
+        top: "calc(var(--toolbar-inset-top, max(4px, env(safe-area-inset-top))) + 12px)",
+      }}
       icons={{
         success: <CircleCheckIcon className="size-4 text-success-ink" />,
         info: <InfoIcon className="size-4 text-primary" />,
@@ -57,9 +73,11 @@ function Toaster({ theme, position, ...props }: ToasterProps) {
       }}
       style={
         {
-          "--normal-bg": "color-mix(in oklch, var(--glass-tint) var(--glass-liquid-opacity), transparent)",
+          "--normal-bg":
+            "color-mix(in oklch, var(--glass-tint) var(--glass-liquid-opacity), transparent)",
           "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "color-mix(in oklch, var(--glass-border-color) var(--glass-border-opacity), transparent)",
+          "--normal-border":
+            "color-mix(in oklch, var(--glass-border-color) var(--glass-border-opacity), transparent)",
           "--border-radius": "var(--glass-radius-surface)",
         } as React.CSSProperties
       }
@@ -69,12 +87,13 @@ function Toaster({ theme, position, ...props }: ToasterProps) {
           description: "text-muted-foreground!",
           actionButton: `${button} bg-primary! text-primary-foreground! hover:brightness-105!`,
           cancelButton: `${button} bg-fill! text-foreground! hover:bg-fill-strong!`,
-          closeButton: "bg-popover! text-popover-foreground! border-glass-border! hover:bg-fill-strong! glass-focus! focus-visible:shadow-none!",
+          closeButton:
+            "bg-popover! text-popover-foreground! border-glass-border! hover:bg-fill-strong! glass-focus! focus-visible:shadow-none!",
         },
       }}
       {...props}
     />
-  )
+  );
 }
 
-export { Toaster }
+export { Toaster, toast };

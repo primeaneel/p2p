@@ -191,3 +191,45 @@ def test_create_order_idempotent_replay_and_get_order(
         get_resp = client.get(f"/v1/orders/{existing_order.id}")
         assert get_resp.status_code == 200
         assert get_resp.json()["receipt_url"] is None
+
+
+def test_get_usdt_rub_rate_endpoint() -> None:
+    from p2p_api.services.rate_provider import RATE_CACHE_KEY
+
+    app = create_app(Settings(otel_enabled=False, bybit_ws_enabled=False))
+    fake_server = fakeredis.FakeServer()
+    fake_redis = fakeredis.FakeAsyncRedis(server=fake_server, decode_responses=True)
+
+    async def _override_redis():
+        return fake_redis
+
+    app.dependency_overrides[get_redis] = _override_redis
+
+    with TestClient(app) as client:
+        default_resp = client.get("/v1/rates/usdt-rub")
+        assert default_resp.status_code == 200
+        default_body = default_resp.json()
+        assert default_body["pair"] == "USDT/RUB"
+        assert default_body["rate"] == "90.000000"
+        assert "updated_at" in default_body
+
+        fake_redis_sync = fakeredis.FakeRedis(server=fake_server, decode_responses=True)
+        fake_redis_sync.set(RATE_CACHE_KEY, "93.450000")
+
+        cached_resp = client.get("/v1/rates/usdt-rub")
+        assert cached_resp.status_code == 200
+        assert cached_resp.json()["rate"] == "93.450000"
+
+
+def test_get_telegram_config_endpoint() -> None:
+    app = create_app(
+        Settings(
+            otel_enabled=False,
+            bybit_ws_enabled=False,
+            telegram_bot_token="123456789:ABCdefSecretToken",
+        )
+    )
+    with TestClient(app) as client:
+        resp = client.get("/v1/auth/telegram/config")
+    assert resp.status_code == 200
+    assert resp.json() == {"bot_id": "123456789"}

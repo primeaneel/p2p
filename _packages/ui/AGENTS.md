@@ -1,27 +1,26 @@
 # `_packages/ui` — Liquid Glass Design System Agent Guide (`@p2p/ui`)
 
-Инструкция для AI-агентов по разработке переиспользуемой библиотеки UI-компонентов
-(`package = "@p2p/ui"`, `React >= 19`, `Tailwind CSS v4`, `Radix UI`, `cva`, `Lucide`).
+Guide for AI agents developing the reusable UI component library (`package = "@p2p/ui"`,
+`React >= 19`, `Tailwind CSS v4`, `Radix UI`, `cva`, `Lucide`).
 
-**Контекст:**
+**Context:**
 
-- Корневые правила: [../../AGENTS.md](../../AGENTS.md);
-- Клиентское приложение: [../../_apps/web/AGENTS.md](../../_apps/web/AGENTS.md);
-- Дорожная карта Frontend MVP:
-  [../../docs/FRONTEND_MVP_ROADMAP.md](../../docs/FRONTEND_MVP_ROADMAP.md);
-- Конфигурация shadcn/ui: [./components.json](./components.json).
+- Root rules: [../../AGENTS.md](../../AGENTS.md);
+- Client application: [../../_apps/web/AGENTS.md](../../_apps/web/AGENTS.md);
+- Frontend MVP roadmap: [../../docs/FRONTEND_MVP_ROADMAP.md](../../docs/FRONTEND_MVP_ROADMAP.md);
+- shadcn/ui config: [./components.json](./components.json).
 
 ---
 
-## 1. Структура пакета (`src/`)
+## 1. Package Structure (`src/`)
 
-- `src/index.ts` — единственный публичный entrypoint (`exports["."]`). Все компоненты, хуки и
-  утилиты для `_apps/web` экспортируются отсюда;
-- `src/styles/glass.css` — единая таблица стилей (`exports["./styles.css"]`), Tailwind v4 токены,
-  анимации (`tw-animate-css`), шрифты `@fontsource-variable/*` и тема **Liquid Glass**;
-- `src/components/glass/` — UI-примитивы и составные компоненты (`Button`, `Card`, `Dialog`, `Tabs`,
-  `Select`, `Switch`, `Table`, `DataTable`, `Input`, `Label`, `Badge`, `Alert`, `Skeleton`,
-  `Separator`, `Tooltip`, `Avatar`, `GlassPanel`, `GlassEffects`, `Toaster` и др.);
+- `src/index.ts` — single public entrypoint (`exports["."]`). All components, hooks, and utilities
+  for `_apps/web` are exported from here;
+- `src/styles/glass.css` — unified stylesheet (`exports["./styles.css"]`), Tailwind v4 tokens,
+  animations (`tw-animate-css`), `@fontsource-variable/*` fonts, and the **Liquid Glass** theme;
+- `src/components/glass/` — UI primitives and composite components (`Button`, `Card`, `Dialog`,
+  `Tabs`, `Select`, `Switch`, `Table`, `DataTable`, `Input`, `Label`, `Badge`, `Alert`, `Skeleton`,
+  `Separator`, `Tooltip`, `Avatar`, `GlassPanel`, `GlassEffects`, `Toaster`, etc.);
 - `src/hooks/` — `use-glass-pointer.ts`, `use-sliding-indicator.ts`;
 - `src/lib/` — `glass-cn.ts` (`cn()`), `glass-variants.ts` (`glassVariants`), `glass-portal.tsx`,
   `glass-theme.ts`, `glass-optics.ts`, `glass-charts.ts`, `glass-toolbar-layout.ts`,
@@ -29,33 +28,33 @@
 
 ---
 
-## 2. Критические правила для `@p2p/ui`
+## 2. Critical Rules for `@p2p/ui`
 
-1. **Никакой бизнес-логики и API-запросов:** `_packages/ui` — чистый UI-кит. Запрещены импорты из
-   `_apps/web`, упоминания доменных API-эндпоинтов, Orval-хуков и i18n-словарей.
-2. **SSR / React 19 безопасность:**
-   - Не читай `window`, `document` или `localStorage` напрямую в теле рендера;
-   - Для подписки на внешнее браузерное состояние используй `React.useSyncExternalStore` (а не
-     `setState` внутри `useEffect`), чтобы не ловить hydration mismatch в Next.js 16.
-3. **Паттерны компонентов:**
-   - Новые компоненты размещай в `src/components/glass/`, стилизуй через `cn()` + `cva`, опирайся на
-     `Radix UI` / `lucide-react` и CSS-переменные из `src/styles/glass.css`;
-   - Обязательно добавляй реэкспорт в `src/index.ts` и следи за `data-slot` атрибутами;
-   - Соблюдай правила доступности `jsx-a11y` (семантические теги, `aria-*`, фокус).
-4. **Без Storybook:** Storybook удалён из пакета; не создавай файлы `*.stories.tsx` и конфигурации
-   `.storybook/`.
+1. **No business logic or API calls:** `_packages/ui` is a pure UI kit. Imports from `_apps/web`,
+   references to domain API endpoints, Orval hooks, and i18n dictionaries are forbidden.
+2. **SSR / React 19 safety:**
+   - Do not read `window`, `document`, or `localStorage` directly during render;
+   - Use `React.useSyncExternalStore` (rather than `setState` inside `useEffect`) to subscribe to
+     external browser state so Next.js 16 does not hit hydration mismatches.
+3. **Component patterns:**
+   - Place new components in `src/components/glass/`, style with `cn()` + `cva`, and build on
+     `Radix UI` / `lucide-react` and CSS variables from `src/styles/glass.css`;
+   - Always re-export new components from `src/index.ts` and preserve `data-slot` attributes;
+   - Follow `jsx-a11y` accessibility rules (semantic HTML, `aria-*` attributes, focus management).
+4. **No Storybook:** Storybook has been removed from the package; do not create `*.stories.tsx`
+   files or `.storybook/` configs.
 
 ---
 
-## 3. Команды проверки `_packages/ui`
+## 3. Verification Commands for `_packages/ui`
 
 ```sh
-# Проверка типов TypeScript пакета (из корня или _packages/ui)
+# TypeScript typecheck for the package (from repo root or _packages/ui)
 pnpm --filter @p2p/ui run typecheck
-# Либо напрямую при работе в изолированном окружении:
+# Or directly in an isolated environment:
 ./_packages/ui/node_modules/.bin/tsc -p _packages/ui/tsconfig.json --noEmit
 
-# Линтинг и форматирование (при правке _packages/ui обязательно проверяй изменённые файлы)
+# Linting and formatting (always check modified files when editing _packages/ui)
 pnpm exec oxlint _packages/ui
 pnpm exec oxfmt --check _packages/ui
 ```

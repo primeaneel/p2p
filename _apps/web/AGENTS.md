@@ -1,94 +1,99 @@
 # `_apps/web` — Frontend Client Agent Guide (Next.js 16 + FSD)
 
-Инструкция для AI-агентов по разработке клиентского веб-приложения P2P-платформы (`Next.js 16`,
-`React 19`, `TanStack Query v5`, `Orval`, `i18next`, `@p2p/ui`).
+Guide for AI agents developing the P2P platform client web application (`Next.js 16`, `React 19`,
+`TanStack Query v5`, `Orval`, `i18next`, `@p2p/ui`).
 
-**Контекст и смежные инструкции:**
+**Context & related guides:**
 
-- Корневые правила: [../../AGENTS.md](../../AGENTS.md);
-- Дорожная карта Frontend MVP:
-  [../../docs/FRONTEND_MVP_ROADMAP.md](../../docs/FRONTEND_MVP_ROADMAP.md);
-- Автоматизация разработки агентом:
-  [../../docs/AGENT_AUTOMATION.md](../../docs/AGENT_AUTOMATION.md);
-- Библиотека компонентов `@p2p/ui`: [../../_packages/ui/AGENTS.md](../../_packages/ui/AGENTS.md);
-- Backend API (`OpenAPI` источник контрактов): [../api/AGENTS.md](../api/AGENTS.md).
+- Root rules: [../../AGENTS.md](../../AGENTS.md);
+- Frontend MVP roadmap: [../../docs/FRONTEND_MVP_ROADMAP.md](../../docs/FRONTEND_MVP_ROADMAP.md);
+- Agent development automation: [../../docs/AGENT_AUTOMATION.md](../../docs/AGENT_AUTOMATION.md);
+- Component library `@p2p/ui`: [../../_packages/ui/AGENTS.md](../../_packages/ui/AGENTS.md);
+- Backend API (`OpenAPI` contract source): [../api/AGENTS.md](../api/AGENTS.md).
 
 ---
 
-## 1. Текущее состояние и целевая архитектура
+## 1. Architecture & Directory Structure
 
-На текущем этапе в `_apps/web` оставлена инфраструктурная основа без UI-компонентов (страницы
-`app/[locale]/*/page.tsx` заменены на минимальные заглушки `return null;`, Storybook удалён):
+`_apps/web` follows Feature-Sliced Design (FSD) on top of Next.js 16 App Router (Storybook is
+removed):
 
-- `app/` — маршруты Next.js 16 App Router (`layout.tsx`, `globals.css`, `[locale]/layout.tsx`,
-  `[locale]/loading.tsx`, `[locale]/{auth,user,trader,wallet,admin}/page.tsx`). Страницы должны
-  оставаться тонкими обёртками, рендерящими композиции из `src/views/`;
-- `proxy.ts` — серверный Proxy (Next.js 16 замена `middleware.ts`) для определения и редиректа
-  URL-локали (`/ru/*`, `/en/*`);
-- `generated/` — автогенерируемые `Orval` TanStack Query v5 хуки (`generated/endpoints/`) и
-  TypeScript-модели (`generated/model/`) на основе `../../_apps/api/generated/openapi.json` (конфиг:
-  `orval.config.ts`). **Не редактировать вручную!**
-- `src/app/providers/` — глобальные провайдеры (`AuthProvider` / `useAuth`, `I18nProvider`,
-  `QueryProvider`, `ThemeProvider` / `useTheme`), подключённые в `app/[locale]/layout.tsx`;
-- `src/shared/` — инфраструктура:
-  - `api/mutator.ts` (`API_BASE_URL`, `AXIOS_INSTANCE`, `customInstance` — автоматические
-    `Authorization`, `X-Trader-Key`, `Idempotency-Key`, auto-refresh через `/v1/auth/refresh`);
-  - `config/i18n/` (`settings.ts`, `client.ts`) и словари `src/shared/config/locales/{ru,en}/`;
-  - `lib/qr.ts` (`generateQrMatrix`), `lib/timing.ts` (`useDebouncedValue`, `useThrottledCallback`);
-- `src/test/setup.ts` и `e2e/critical-flows.spec.ts` — конфигурация Vitest и Playwright.
+- `app/` — Next.js 16 App Router routes (`layout.tsx`, `globals.css`, `[locale]/layout.tsx`,
+  `[locale]/loading.tsx`, `[locale]/{auth,auth/telegram,user,trader,wallet,admin}/page.tsx`). Pages
+  must remain thin wrappers rendering compositions from `src/views/`;
+- `proxy.ts` — server-side Proxy (Next.js 16 replacement for `middleware.ts`) for detecting and
+  redirecting URL locales (`/ru/*`, `/en/*`);
+- `generated/` — auto-generated `Orval` TanStack Query v5 hooks (`generated/endpoints/`) and
+  TypeScript models (`generated/model/`) from `../../_apps/api/generated/openapi.json` (config:
+  `orval.config.ts`). **Do not edit manually!**
+- `src/app/providers/` — global providers (`AuthProvider` / `useAuth`, `I18nProvider`,
+  `QueryProvider`, `ThemeProvider` / `useTheme`), mounted in `app/[locale]/layout.tsx`;
+- `src/views/`, `src/widgets/`, `src/features/`, `src/entities/` — FSD UI layers (views, `AppShell`,
+  `AuthGuard`, `QrScanner`, `OrderStatusBadge`, etc.);
+- `src/shared/` — shared infrastructure:
+  - `api/mutator.ts` (`API_BASE_URL`, `AXIOS_INSTANCE`, `customInstance` — automatic
+    `Authorization`, `X-Trader-Key`, `Idempotency-Key`, auto-refresh via `/v1/auth/refresh`);
+  - `config/i18n/` (`settings.ts`, `client.ts`) and dictionaries
+    `src/shared/config/locales/{ru,en}/`;
+  - `hooks/use-auth-storage.ts`, `lib/qr.ts` (`generateQrMatrix`), `lib/timing.ts`
+    (`useDebouncedValue`, `useThrottledCallback`), `lib/error.ts`;
+- `src/test/setup.ts` and `e2e/critical-flows.spec.ts` — Vitest and Playwright configuration.
 
-**Целевая иерархия FSD при добавлении UI (строго сверху вниз):** `app` -> `views` -> `widgets` ->
-`features` -> `entities` -> `shared`. Импорт из вышестоящего слоя в нижестоящий **запрещён**.
-Кросс-импорты между слайсами одного слоя разрешены только через публичный `index.ts`.
+**Strict FSD import hierarchy (top-down only):** `app` -> `views` -> `widgets` -> `features` ->
+`entities` -> `shared`. Importing from a higher layer into a lower layer is **forbidden**.
+Cross-imports between slices of the same layer are allowed only through their public `index.ts`.
 
 ---
 
-## 2. Критические правила разработки во фронтенде
+## 2. Critical Frontend Development Rules
 
-### 2.1. UI-Kit (`@p2p/ui` в `_packages/ui`)
+### 2.1. UI Kit (`@p2p/ui` in `_packages/ui`) & React Hooks (`usehooks-ts`)
 
-- Все базовые примитивы (`Button`, `Card`, `GlassPanel`, `Dialog`, `Tabs`, `Select`, `Switch`,
+- Import all base primitives (`Button`, `Card`, `GlassPanel`, `Dialog`, `Tabs`, `Select`, `Switch`,
   `Table`, `DataTable`, `Input`, `Label`, `Badge`, `Alert`, `Skeleton`, `Separator`, `Tooltip`,
-  `Avatar`, `Toaster` и др.) импортируй из `@p2p/ui`;
-- Избегай ошибок SSR-гидратации в React 19 / Next.js 16: браузерные хранилища (`localStorage`,
-  `matchMedia`) читай через `React.useSyncExternalStore` (как в
-  `src/app/providers/auth-provider.tsx`), а не через `setState` в `useEffect`;
-- Не добавляй Storybook-зависимости и файлы `*.stories.*`.
+  `Avatar`, `Toaster`, etc.) from `@p2p/ui`;
+- For browser state and standard hooks (`useLocalStorage` with `initializeWithValue: false`,
+  `useEventListener`, `useCopyToClipboard`, `useDebounceValue`, `useMediaQuery`, etc.), use
+  `usehooks-ts` (see [react-hooks](../../.agents/skills/react-hooks/SKILL.md)); extract provider
+  storage/state logic into dedicated hooks under `src/shared/hooks/`;
+- Avoid SSR hydration mismatches in React 19 / Next.js 16: do not read `localStorage` / `matchMedia`
+  directly during render — use `usehooks-ts` (`initializeWithValue: false`) or
+  `React.useSyncExternalStore`;
+- Do not add Storybook dependencies or `*.stories.*` files.
 
-### 2.2. API-клиент и кодогенерация (`Orval` + `TanStack Query v5`)
+### 2.2. API Client & Codegen (`Orval` + `TanStack Query v5`)
 
-- При изменении роутов или схем в `_apps/api` обязательно выполняй из корня:
+- Whenever routes or schemas change in `_apps/api`, run from the repository root:
   ```sh
   make codegen
   ```
-  Это перегенерирует `_apps/api/generated/openapi.json` и `_apps/web/generated/`.
-- Выполняй запросы к API через сгенерированные хуки `@generated/endpoints/*` и типы
-  `@generated/model/*`;
-- Все денежные суммы (`RUB`, `USDT`) и курсы (`rate_locked`) передаются и отображаются как
-  **строки** без float-арифметики (`StrictAmountRub` / `StrictDecimal` на бэкенде).
+  This regenerates `_apps/api/generated/openapi.json` and `_apps/web/generated/`.
+- Perform API requests via generated `@generated/endpoints/*` hooks and `@generated/model/*` types;
+- All monetary amounts (`RUB`, `USDT`) and rates (`rate_locked`) are passed and displayed as
+  **strings** without float arithmetic (`StrictAmountRub` / `StrictDecimal` on the backend).
 
-### 2.3. Локализация (`i18next` + URL `[locale]`)
+### 2.3. Localization (`i18next` + `[locale]` URL Segment)
 
-- Поддерживаемые локали: `ru` (по умолчанию) и `en` (`src/shared/config/i18n/settings.ts`);
-- Переводы хранятся в `src/shared/config/locales/{ru,en}/`;
-- Все маршруты приложения живут под сегментом `[locale]`.
+- Supported locales: `ru` (default) and `en` (`src/shared/config/i18n/settings.ts`);
+- Translations live in `src/shared/config/locales/{ru,en}/`;
+- All application routes live under the `[locale]` segment.
 
 ---
 
-## 3. Команды проверки `_apps/web`
+## 3. Verification Commands for `_apps/web`
 
 ```sh
-# Проверка форматирования и линтинга (из корня репозитория)
+# Formatting and linting checks (from repo root)
 pnpm exec oxfmt --check _apps/web
 pnpm exec oxlint _apps/web
 
-# Проверка типов TypeScript
+# TypeScript typecheck
 ./_apps/web/node_modules/.bin/tsc -p _apps/web/tsconfig.json --noEmit
 
-# Unit-тесты (Vitest)
+# Unit tests (Vitest)
 pnpm --filter web test
 
-# Перегенерация Orval-хуков, production-сборка и E2E (Playwright)
+# Regenerate Orval hooks, production build, and E2E (Playwright)
 pnpm --filter web codegen
 pnpm --filter web build
 pnpm --filter web test:e2e
